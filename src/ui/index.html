@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>A3D · Gestión</title>
+<meta name="theme-color" content="#141416">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<div id="acceso" class="acceso" hidden></div>
+<div id="arranque" class="arranque" role="status">Iniciando…</div>
+<div id="app" class="app" hidden>
+  <aside class="lateral" id="lateral" aria-label="Navegación principal">
+    <div class="marca" id="marca"><span class="marca-nombre" id="marca-nombre">A3D</span><span class="marca-sub">Gestión</span></div>
+    <nav id="menu"></nav>
+  </aside>
+  <div class="principal">
+    <header class="barra">
+      <a id="btn-volver" class="btn-volver" href="#/mas" aria-label="Volver" hidden></a>
+      <button id="btn-menu" class="btn-menu" type="button" aria-controls="lateral" aria-expanded="false">Menú</button>
+      <h1 id="titulo-pagina" class="titulo-pagina" tabindex="-1"></h1>
+    </header>
+    <div id="aviso-sync" class="aviso-sync" role="status"></div>
+    <main id="contenido" class="contenido"></main>
+  </div>
+  <nav id="nav-inferior" class="nav-inferior" aria-label="Navegación principal del celular"></nav>
+</div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

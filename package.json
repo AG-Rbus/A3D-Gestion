@@ -1,0 +1,31 @@
+{
+  "name": "a3d-gestion",
+  "version": "0.14.0",
+  "description": "A3D · Gestión del taller de impresión 3D (mobile-first)",
+  "directories": {
+    "doc": "documentacion"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "node build/build.mjs",
+    "sql": "node build/generar-sql.mjs",
+    "e2e": "node tests/e2e/rediseno.mjs",
+    "e2e:nube": "node tests/e2e/e2e-nube.mjs",
+    "e2e:anterior": "node tests/e2e/e2e.mjs",
+    "capturas": "node tools/capturas.mjs",
+    "publicar": "node build/publicar.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3",
+    "jspdf": "^4.2.1"
+  },
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.10"
+  }
+}
