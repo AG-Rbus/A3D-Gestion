@@ -26810,6 +26810,57 @@
       if (!lineas.length) return [{ idx: null, unidades: faltan, ajustes: rv.ajustes }];
       return lineas.map((l3) => ({ idx: l3.idx, unidades: l3.unidades, ajustes: { ...rv.ajustes || {}, colores: l3.colores, repartoIdx: l3.idx } }));
     }
+    /**
+     * Asocia un producto a un ítem «libre» (sin producto) para poder fabricarlo con su receta. No cambia descripción,
+     * cantidades ni importes (también vale para ítems que vinieron de un presupuesto); si el pedido ya está confirmado,
+     * reserva el stock terminado disponible igual que al confirmar.
+     */
+    async asociarProducto(orderItemId, productId, clave) {
+      return runOnce(this.store, COLS5, clave, this.ctx, async (tx) => {
+        const it2 = await tx.get("orderItems", orderItemId);
+        if (!it2 || it2.deletedAt) throw new NotFoundError("orderItems", orderItemId);
+        if (it2.productId) throw new ValidationError("Este \xEDtem ya tiene producto asociado.");
+        const o3 = await tx.get("orders", it2.orderId);
+        if (["entregado", "cancelado"].includes(o3.estado)) throw new ValidationError(`El pedido est\xE1 ${o3.estado}: ya no se puede cambiar.`);
+        const p4 = await tx.get("products", productId);
+        if (!p4 || p4.deletedAt) throw new NotFoundError("products", productId);
+        const n3 = touch(it2, { productId }, this.ctx);
+        await tx.put("orderItems", n3);
+        if (!["borrador", "presupuestado"].includes(o3.estado)) {
+          const pend = n3.cantidad - (n3.cantidadEntregada || 0);
+          if (pend > 0) await reservarEnTx(tx, this.ctx, { productId, variantId: n3.variantId, cantidad: pend, orderId: o3.id, orderItemId: n3.id });
+        }
+        await audit(tx, this.ctx, "pedido_item_producto", "orderItems", n3.id, `Pedido ${o3.numero}: \xEDtem "${n3.descripcion}" asociado al producto ${p4.nombre}`);
+        return n3;
+      });
+    }
+    /**
+     * «Planificar producción» desde el tablero: planifica lo que falta de cada ítem con producto y receta, y si quedó algo
+     * en producción pasa el pedido a «En producción». Repetirlo con la misma clave no duplica trabajos.
+     * Devuelve { creados, sinProducto, sinReceta, estado }.
+     */
+    async planificarPedido(orderId, clave) {
+      const o3 = await this.store.get("orders", orderId);
+      if (!o3 || o3.deletedAt) throw new NotFoundError("orders", orderId);
+      if (["borrador", "presupuestado", "entregado", "cancelado"].includes(o3.estado)) throw new ValidationError("Confirm\xE1 el pedido antes de planificar la producci\xF3n.");
+      const items = (await this.store.getAll("orderItems")).filter((i4) => i4.orderId === orderId && !i4.deletedAt);
+      const cola = (await this.colaProduccion()).filter((c4) => c4.orderId === orderId);
+      const creados = [];
+      const sinReceta = [];
+      for (const c4 of cola) {
+        if (!c4.tieneReceta) {
+          sinReceta.push(items.find((i4) => i4.id === c4.orderItemId));
+          continue;
+        }
+        const j2 = await this.planificarTrabajo(c4.orderItemId, `${clave}:${c4.orderItemId}`);
+        creados.push(...j2.creados);
+      }
+      const sinProducto = items.filter((i4) => !i4.productId && i4.cantidad - (i4.cantidadEntregada || 0) > 0);
+      const hayTrabajos = (await this.store.getAll("productionJobs")).some((j2) => !j2.deletedAt && items.some((i4) => i4.id === j2.orderItemId) && ["planificado", "en_curso"].includes(j2.estado));
+      let estado = o3.estado;
+      if (hayTrabajos && ["confirmado", "pendiente_materiales"].includes(o3.estado)) estado = (await this.cambiarEstado(orderId, "en_produccion", {}, `${clave}:estado`)).estado;
+      return { creados, sinProducto, sinReceta, estado };
+    }
     async planificarTrabajo(orderItemId, clave) {
       if (!this.trabajos) throw new ValidationError("Los trabajos no est\xE1n disponibles.");
       const it2 = await this.store.get("orderItems", orderItemId);
@@ -28550,8 +28601,9 @@
   var PASOS = {
     borrador: { estado: "confirmado", etiqueta: "Confirmar" },
     presupuestado: { estado: "confirmado", etiqueta: "Confirmar" },
-    confirmado: { estado: "en_produccion", etiqueta: "A producci\xF3n" },
-    pendiente_materiales: { estado: "en_produccion", etiqueta: "A producci\xF3n" },
+    // Confirmado: el paso es planificar los trabajos (OrderService.planificarPedido), que además lo pasa a «En producción».
+    confirmado: { accion: "planificar", etiqueta: "Planificar producci\xF3n" },
+    pendiente_materiales: { accion: "planificar", etiqueta: "Planificar producci\xF3n" },
     en_produccion: { estado: "control_calidad", etiqueta: "Revisar calidad" },
     control_calidad: { estado: "terminado", etiqueta: "Marcar listo" },
     terminado: { accion: "entregar", etiqueta: "Entregar" },
@@ -28564,16 +28616,17 @@
   // src/ui/pages/tablero.js
   var fechaCorta = (iso2) => iso2 ? iso2.slice(8, 10) + "/" + iso2.slice(5, 7) : null;
   async function datos(app) {
-    const [pedidos2, clientes2, items, pagos, trabajos2, bobinas, cfg] = await Promise.all([
+    const [pedidos2, clientes2, items, pagos, trabajos2, bobinas, cfg, cola] = await Promise.all([
       app.pedidos.listar(),
       app.clientes.listar({ incluirArchivados: true }),
       app.store.getAll("orderItems"),
       app.store.getAll("payments"),
       app.trabajos.listar(),
       app.inventario.listarBobinas({ incluirDescartadas: false }),
-      app.settings.get()
+      app.settings.get(),
+      app.pedidos.colaProduccion()
     ]);
-    return { pedidos: pedidos2, clientes: new Map(clientes2.map((c4) => [c4.id, c4])), items, pagos, trabajos: trabajos2, bobinas, cfg };
+    return { pedidos: pedidos2, clientes: new Map(clientes2.map((c4) => [c4.id, c4])), items, pagos, trabajos: trabajos2, bobinas, cfg, cola };
   }
   function cobradoDe(pagos, orderId) {
     return pagos.filter((p4) => p4.orderId === orderId).reduce((a3, p4) => a3 + (p4.tipo === "reembolso" ? -p4.importeCentavos : p4.importeCentavos), 0);
@@ -28603,6 +28656,25 @@
     ));
     return out;
   }
+  async function planificar(app, p4, boton, refrescar) {
+    boton.disabled = true;
+    try {
+      const r2 = await app.escribir(() => app.pedidos.planificarPedido(p4.id, newId()));
+      const partes = [];
+      if (r2.creados.length) partes.push(`${r2.creados.length === 1 ? "trabajo" : "trabajos"} ${r2.creados.map((j2) => j2.numero).join(", ")} planificado${r2.creados.length === 1 ? "" : "s"}`);
+      if (r2.sinReceta.length) partes.push(`${r2.sinReceta.map((i4) => i4.descripcion).join(", ")} sin receta`);
+      if (r2.sinProducto.length) {
+        toast(`${p4.numero}: ${partes.length ? partes.join(" \xB7 ") + " \xB7 " : ""}falta asociar producto a ${r2.sinProducto.map((i4) => `"${i4.descripcion}"`).join(", ")}.`, "error");
+        location.hash = `#/pedidos/${p4.id}`;
+        return;
+      }
+      toast(`${p4.numero}: ${partes.length ? partes.join(" \xB7 ") : "no hab\xEDa nada por fabricar"}${r2.estado === "en_produccion" ? " \u2192 En producci\xF3n" : ""}.`, r2.sinReceta.length ? "error" : "ok");
+      refrescar();
+    } catch (err3) {
+      toast(mensajeDeError(err3), "error");
+      boton.disabled = false;
+    }
+  }
   function tarjeta(app, d2, p4, refrescar) {
     const cli = d2.clientes.get(p4.customerId);
     const its = d2.items.filter((i4) => i4.orderId === p4.id && !i4.deletedAt);
@@ -28610,13 +28682,17 @@
     const saldo = total - cobradoDe(d2.pagos, p4.id);
     const paso = siguientePaso(p4.estado);
     const etiquetas = [];
+    const pendientes = d2.cola.filter((c4) => c4.orderId === p4.id).reduce((a3, c4) => a3 + c4.faltan, 0);
+    const libres = its.filter((i4) => !i4.productId && i4.cantidad - (i4.cantidadEntregada || 0) > 0).length;
+    if (libres && !["entregado", "cancelado"].includes(p4.estado)) etiquetas.push(h("span", { class: "insignia error" }, libres === 1 ? "\xCDtem sin producto" : `${libres} \xEDtems sin producto`));
+    if (pendientes && !["presupuestado", "borrador"].includes(p4.estado)) etiquetas.push(h("span", { class: "insignia aviso" }, `Sin planificar \xB7 ${pendientes} u.`));
     if (p4.estado === "pendiente_materiales") etiquetas.push(h("span", { class: "insignia aviso" }, "Falta material"));
     if (p4.estado === "control_calidad") etiquetas.push(h("span", { class: "insignia" }, "Control de calidad"));
     if (saldo > 0 && saldo < total) etiquetas.push(h("span", { class: "insignia" }, `Saldo ${formatARS(saldo)}`));
     if (saldo <= 0 && total > 0) etiquetas.push(h("span", { class: "insignia ok" }, "Pagado"));
     let boton = null;
     if (paso && app.sync.canEdit()) {
-      boton = paso.accion === "entregar" ? h("a", { class: "boton primario", href: `#/pedidos/${p4.id}` }, `${paso.etiqueta} \u2192`) : h("button", { type: "button", class: "primario", onclick: async (e2) => {
+      boton = paso.accion === "entregar" ? h("a", { class: "boton primario", href: `#/pedidos/${p4.id}` }, `${paso.etiqueta} \u2192`) : paso.accion === "planificar" ? h("button", { type: "button", class: "primario", onclick: (e2) => planificar(app, p4, e2.currentTarget, refrescar) }, `${paso.etiqueta} \u2192`) : h("button", { type: "button", class: "primario", onclick: async (e2) => {
         e2.currentTarget.disabled = true;
         try {
           await app.escribir(() => app.pedidos.cambiarEstado(p4.id, paso.estado, {}, newId()));
@@ -46978,6 +47054,11 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
       }
     });
     const seccion = (titulo, ...hijos) => h("section", { style: "margin-bottom:18px" }, h("h2", { class: "titulo-seccion" }, titulo), ...hijos);
+    const avisoLibre = h("p", { class: "aviso-linea aviso chico", id: "it-aviso-libre", style: "margin:10px 0 0" }, "Sin producto no se va a poder planificar la producci\xF3n de este \xEDtem cuando sea pedido. Eleg\xED el producto si se fabrica.");
+    const pintarAvisoLibre = () => {
+      avisoLibre.hidden = !!selProd.value;
+    };
+    selProd.addEventListener("change", pintarAvisoLibre);
     poner(cont, h(
       "form",
       { onsubmit: guardar, novalidate: true },
@@ -46985,6 +47066,7 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
       seccion(
         "1 \xB7 Pieza",
         h("div", { class: "rejilla" }, campo("producto", "Producto", selProd), campo("descripcion", "Descripci\xF3n (sale en el PDF)", descripcion)),
+        avisoLibre,
         h("label", { class: "item-tarjeta", for: "it-usa-receta", style: "margin-top:10px;cursor:pointer" }, h("div", { class: "cuerpo" }, h("span", { class: "titulo" }, "Partir de una receta"), h("span", { class: "chico suave" }, "Completa gramos y tiempo; pod\xE9s cambiarlos")), toggleReceta),
         cReceta,
         h(
@@ -47052,6 +47134,7 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
     pintarSegPrecio();
     pintarToggle();
     pintarSegBobinas();
+    pintarAvisoLibre();
     iniciarColores();
     await calcular();
   }
@@ -47381,6 +47464,18 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
       }
       await accion(() => app.pedidos.agregarItem(id, { productId: v3.producto || null, descripcion: v3.descripcion || p4?.nombre, cantidad: Number(v3.cantidad), precioUnitarioCentavos: parseAmountToCents(v3.precio), costoUnitarioEstimadoCentavos: v3.costo.trim() ? parseAmountToCents(v3.costo) : null }, newId()), "\xCDtem agregado.");
     }
+    async function asociarProducto(i4) {
+      const productos2 = (await app.productos.listar()).filter((p4) => !p4.sistema && p4.estado !== "discontinuado");
+      const v3 = await dialogoForm({
+        titulo: "Asociar producto",
+        textoOk: "Asociar",
+        texto: `"${i4.descripcion}" no tiene producto: sin producto no hay receta para planificar la producci\xF3n. Eleg\xED cu\xE1l es; la descripci\xF3n, la cantidad y los importes no cambian.`,
+        campos: [{ nombre: "producto", etiqueta: "Producto", tipo: "select", valor: "", obligatorio: true, opciones: [["", "\u2014 elegir \u2014"], ...productos2.map((p4) => [p4.id, `${p4.code} \xB7 ${p4.nombre}`])] }],
+        validar: (x3) => x3.producto ? [] : ["Eleg\xED un producto."]
+      });
+      if (!v3) return;
+      await accion(() => app.pedidos.asociarProducto(i4.id, v3.producto, newId()), "Producto asociado: ya pod\xE9s planificar la producci\xF3n.");
+    }
     const activoProd = !["borrador", "presupuestado", "entregado", "cancelado"].includes(o3.estado);
     const tablaItems = TBL2(
       { "aria-label": "\xEDtems del pedido" },
@@ -47399,6 +47494,7 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
         h("td", null, h(
           "span",
           { class: "acciones" },
+          puede && !i4.productId && !["entregado", "cancelado"].includes(o3.estado) ? h("button", { type: "button", class: "primario", "data-asociar": i4.id, onclick: () => asociarProducto(i4) }, "Asociar producto") : null,
           puede && activoProd && i4.productId && i4.faltaFabricar > 0 ? h("button", { type: "button", onclick: () => accion(() => app.pedidos.planificarTrabajo(i4.id, newId()), (j2) => j2.creados?.length > 1 ? `${j2.creados.length} trabajos planificados (uno por combinaci\xF3n de colores): ${j2.creados.map((x3) => x3.numero).join(", ")}.` : `Trabajo ${j2.numero} planificado para ${j2.piezasPrevistas} piezas.`) }, "Planificar producci\xF3n") : null,
           editable ? h("button", { type: "button", onclick: async () => {
             if (await confirmar({ titulo: "Quitar \xEDtem", mensaje: `\xBFQuitar "${i4.descripcion}"?`, textoOk: "Quitar", peligro: true })) accion(() => app.pedidos.eliminarItem(i4.id), "\xCDtem quitado.");

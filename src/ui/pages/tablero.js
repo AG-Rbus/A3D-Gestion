@@ -11,12 +11,12 @@ import { newId } from '../../domain/hash.js';
 const fechaCorta = (iso) => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : null);
 
 async function datos(app) {
-  const [pedidos, clientes, items, pagos, trabajos, bobinas, cfg] = await Promise.all([
+  const [pedidos, clientes, items, pagos, trabajos, bobinas, cfg, cola] = await Promise.all([
     app.pedidos.listar(), app.clientes.listar({ incluirArchivados: true }),
     app.store.getAll('orderItems'), app.store.getAll('payments'), app.trabajos.listar(),
-    app.inventario.listarBobinas({ incluirDescartadas: false }), app.settings.get()
+    app.inventario.listarBobinas({ incluirDescartadas: false }), app.settings.get(), app.pedidos.colaProduccion()
   ]);
-  return { pedidos, clientes: new Map(clientes.map((c) => [c.id, c])), items, pagos, trabajos, bobinas, cfg };
+  return { pedidos, clientes: new Map(clientes.map((c) => [c.id, c])), items, pagos, trabajos, bobinas, cfg, cola };
 }
 
 function cobradoDe(pagos, orderId) {
@@ -39,6 +39,24 @@ function avisos(d) {
   return out;
 }
 
+// Planifica los trabajos de todo el pedido y lo pasa a «En producción». Si hay ítems libres (sin producto), abre el pedido
+// para asociarles uno: sin producto no hay receta con qué fabricarlos.
+async function planificar(app, p, boton, refrescar) {
+  boton.disabled = true;
+  try {
+    const r = await app.escribir(() => app.pedidos.planificarPedido(p.id, newId()));
+    const partes = [];
+    if (r.creados.length) partes.push(`${r.creados.length === 1 ? 'trabajo' : 'trabajos'} ${r.creados.map((j) => j.numero).join(', ')} planificado${r.creados.length === 1 ? '' : 's'}`);
+    if (r.sinReceta.length) partes.push(`${r.sinReceta.map((i) => i.descripcion).join(', ')} sin receta`);
+    if (r.sinProducto.length) {
+      toast(`${p.numero}: ${partes.length ? partes.join(' · ') + ' · ' : ''}falta asociar producto a ${r.sinProducto.map((i) => `"${i.descripcion}"`).join(', ')}.`, 'error');
+      location.hash = `#/pedidos/${p.id}`; return;
+    }
+    toast(`${p.numero}: ${partes.length ? partes.join(' · ') : 'no había nada por fabricar'}${r.estado === 'en_produccion' ? ' → En producción' : ''}.`, r.sinReceta.length ? 'error' : 'ok');
+    refrescar();
+  } catch (err) { toast(mensajeDeError(err), 'error'); boton.disabled = false; }
+}
+
 function tarjeta(app, d, p, refrescar) {
   const cli = d.clientes.get(p.customerId);
   const its = d.items.filter((i) => i.orderId === p.id && !i.deletedAt);
@@ -46,6 +64,10 @@ function tarjeta(app, d, p, refrescar) {
   const saldo = total - cobradoDe(d.pagos, p.id);
   const paso = siguientePaso(p.estado);
   const etiquetas = [];
+  const pendientes = d.cola.filter((c) => c.orderId === p.id).reduce((a, c) => a + c.faltan, 0);
+  const libres = its.filter((i) => !i.productId && i.cantidad - (i.cantidadEntregada || 0) > 0).length;
+  if (libres && !['entregado', 'cancelado'].includes(p.estado)) etiquetas.push(h('span', { class: 'insignia error' }, libres === 1 ? 'Ítem sin producto' : `${libres} ítems sin producto`));
+  if (pendientes && !['presupuestado', 'borrador'].includes(p.estado)) etiquetas.push(h('span', { class: 'insignia aviso' }, `Sin planificar · ${pendientes} u.`));
   if (p.estado === 'pendiente_materiales') etiquetas.push(h('span', { class: 'insignia aviso' }, 'Falta material'));
   if (p.estado === 'control_calidad') etiquetas.push(h('span', { class: 'insignia' }, 'Control de calidad'));
   if (saldo > 0 && saldo < total) etiquetas.push(h('span', { class: 'insignia' }, `Saldo ${formatARS(saldo)}`));
@@ -54,6 +76,8 @@ function tarjeta(app, d, p, refrescar) {
   if (paso && app.sync.canEdit()) {
     boton = paso.accion === 'entregar'
       ? h('a', { class: 'boton primario', href: `#/pedidos/${p.id}` }, `${paso.etiqueta} →`)
+      : paso.accion === 'planificar'
+      ? h('button', { type: 'button', class: 'primario', onclick: (e) => planificar(app, p, e.currentTarget, refrescar) }, `${paso.etiqueta} →`)
       : h('button', { type: 'button', class: 'primario', onclick: async (e) => {
         e.currentTarget.disabled = true;
         try { await app.escribir(() => app.pedidos.cambiarEstado(p.id, paso.estado, {}, newId())); toast(`${p.numero}: ${paso.etiqueta.toLowerCase()} ✓`, 'ok'); refrescar(); } catch (err) { toast(mensajeDeError(err), 'error'); e.currentTarget.disabled = false; }

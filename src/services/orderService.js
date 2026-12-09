@@ -291,6 +291,55 @@ export class OrderService {
     return lineas.map((l) => ({ idx: l.idx, unidades: l.unidades, ajustes: { ...(rv.ajustes || {}), colores: l.colores, repartoIdx: l.idx } }));
   }
 
+  /**
+   * Asocia un producto a un ítem «libre» (sin producto) para poder fabricarlo con su receta. No cambia descripción,
+   * cantidades ni importes (también vale para ítems que vinieron de un presupuesto); si el pedido ya está confirmado,
+   * reserva el stock terminado disponible igual que al confirmar.
+   */
+  async asociarProducto(orderItemId, productId, clave) {
+    return runOnce(this.store, COLS, clave, this.ctx, async (tx) => {
+      const it = await tx.get('orderItems', orderItemId);
+      if (!it || it.deletedAt) throw new NotFoundError('orderItems', orderItemId);
+      if (it.productId) throw new ValidationError('Este ítem ya tiene producto asociado.');
+      const o = await tx.get('orders', it.orderId);
+      if (['entregado', 'cancelado'].includes(o.estado)) throw new ValidationError(`El pedido está ${o.estado}: ya no se puede cambiar.`);
+      const p = await tx.get('products', productId);
+      if (!p || p.deletedAt) throw new NotFoundError('products', productId);
+      const n = touch(it, { productId }, this.ctx);
+      await tx.put('orderItems', n);
+      if (!['borrador', 'presupuestado'].includes(o.estado)) {
+        const pend = n.cantidad - (n.cantidadEntregada || 0);
+        if (pend > 0) await reservarEnTx(tx, this.ctx, { productId, variantId: n.variantId, cantidad: pend, orderId: o.id, orderItemId: n.id });
+      }
+      await audit(tx, this.ctx, 'pedido_item_producto', 'orderItems', n.id, `Pedido ${o.numero}: ítem "${n.descripcion}" asociado al producto ${p.nombre}`);
+      return n;
+    });
+  }
+
+  /**
+   * «Planificar producción» desde el tablero: planifica lo que falta de cada ítem con producto y receta, y si quedó algo
+   * en producción pasa el pedido a «En producción». Repetirlo con la misma clave no duplica trabajos.
+   * Devuelve { creados, sinProducto, sinReceta, estado }.
+   */
+  async planificarPedido(orderId, clave) {
+    const o = await this.store.get('orders', orderId);
+    if (!o || o.deletedAt) throw new NotFoundError('orders', orderId);
+    if (['borrador', 'presupuestado', 'entregado', 'cancelado'].includes(o.estado)) throw new ValidationError('Confirmá el pedido antes de planificar la producción.');
+    const items = (await this.store.getAll('orderItems')).filter((i) => i.orderId === orderId && !i.deletedAt);
+    const cola = (await this.colaProduccion()).filter((c) => c.orderId === orderId);
+    const creados = []; const sinReceta = [];
+    for (const c of cola) {
+      if (!c.tieneReceta) { sinReceta.push(items.find((i) => i.id === c.orderItemId)); continue; }
+      const j = await this.planificarTrabajo(c.orderItemId, `${clave}:${c.orderItemId}`);
+      creados.push(...j.creados);
+    }
+    const sinProducto = items.filter((i) => !i.productId && i.cantidad - (i.cantidadEntregada || 0) > 0);
+    const hayTrabajos = (await this.store.getAll('productionJobs')).some((j) => !j.deletedAt && items.some((i) => i.id === j.orderItemId) && ['planificado', 'en_curso'].includes(j.estado));
+    let estado = o.estado;
+    if (hayTrabajos && ['confirmado', 'pendiente_materiales'].includes(o.estado)) estado = (await this.cambiarEstado(orderId, 'en_produccion', {}, `${clave}:estado`)).estado;
+    return { creados, sinProducto, sinReceta, estado };
+  }
+
   async planificarTrabajo(orderItemId, clave) {
     if (!this.trabajos) throw new ValidationError('Los trabajos no están disponibles.');
     const it = await this.store.get('orderItems', orderItemId);

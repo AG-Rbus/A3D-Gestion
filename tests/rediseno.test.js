@@ -87,7 +87,8 @@ test('siguientePaso propone solo transiciones válidas, y la entrega pasa por re
     if (p?.estado) assert.ok(puedeTransicionar(e, p.estado), `${e} → ${p.estado}`);
   }
   assert.deepEqual(siguientePaso('presupuestado'), { estado: 'confirmado', etiqueta: 'Confirmar' });
-  assert.equal(siguientePaso('confirmado').estado, 'en_produccion');
+  assert.deepEqual(siguientePaso('confirmado'), { accion: 'planificar', etiqueta: 'Planificar producción' });
+  assert.deepEqual(siguientePaso('pendiente_materiales'), { accion: 'planificar', etiqueta: 'Planificar producción' });
   assert.equal(siguientePaso('en_produccion').estado, 'control_calidad');
   assert.equal(siguientePaso('control_calidad').estado, 'terminado');
   assert.deepEqual(siguientePaso('terminado'), { accion: 'entregar', etiqueta: 'Entregar' });

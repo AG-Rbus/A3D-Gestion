@@ -18,8 +18,9 @@ export function columnaDe(estado) { return COLUMNA[estado] ?? null; }
 const PASOS = {
   borrador: { estado: 'confirmado', etiqueta: 'Confirmar' },
   presupuestado: { estado: 'confirmado', etiqueta: 'Confirmar' },
-  confirmado: { estado: 'en_produccion', etiqueta: 'A producción' },
-  pendiente_materiales: { estado: 'en_produccion', etiqueta: 'A producción' },
+  // Confirmado: el paso es planificar los trabajos (OrderService.planificarPedido), que además lo pasa a «En producción».
+  confirmado: { accion: 'planificar', etiqueta: 'Planificar producción' },
+  pendiente_materiales: { accion: 'planificar', etiqueta: 'Planificar producción' },
   en_produccion: { estado: 'control_calidad', etiqueta: 'Revisar calidad' },
   control_calidad: { estado: 'terminado', etiqueta: 'Marcar listo' },
   terminado: { accion: 'entregar', etiqueta: 'Entregar' },

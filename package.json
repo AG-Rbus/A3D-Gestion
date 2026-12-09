@@ -1,6 +1,6 @@
 {
   "name": "a3d-gestion",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "A3D · Gestión del taller de impresión 3D (mobile-first)",
   "directories": {
     "doc": "documentacion"

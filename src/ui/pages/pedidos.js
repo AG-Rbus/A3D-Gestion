@@ -134,6 +134,16 @@ async function detalle(app, cont, id) {
     if (v.producto && !v.costo.trim()) { const a = await costoPrecioAutomatico(app, v.producto); if (a?.costoCentavos != null) v.costo = (a.costoCentavos / 100).toFixed(2).replace('.', ','); }
     await accion(() => app.pedidos.agregarItem(id, { productId: v.producto || null, descripcion: v.descripcion || p?.nombre, cantidad: Number(v.cantidad), precioUnitarioCentavos: parseAmountToCents(v.precio), costoUnitarioEstimadoCentavos: v.costo.trim() ? parseAmountToCents(v.costo) : null }, newId()), 'Ítem agregado.');
   }
+  // Ítem «libre»: asociarle un producto para fabricarlo con su receta (no cambia importes).
+  async function asociarProducto(i) {
+    const productos = (await app.productos.listar()).filter((p) => !p.sistema && p.estado !== 'discontinuado');
+    const v = await dialogoForm({ titulo: 'Asociar producto', textoOk: 'Asociar',
+      texto: `"${i.descripcion}" no tiene producto: sin producto no hay receta para planificar la producción. Elegí cuál es; la descripción, la cantidad y los importes no cambian.`,
+      campos: [{ nombre: 'producto', etiqueta: 'Producto', tipo: 'select', valor: '', obligatorio: true, opciones: [['', '— elegir —'], ...productos.map((p) => [p.id, `${p.code} · ${p.nombre}`])] }],
+      validar: (x) => (x.producto ? [] : ['Elegí un producto.']) });
+    if (!v) return;
+    await accion(() => app.pedidos.asociarProducto(i.id, v.producto, newId()), 'Producto asociado: ya podés planificar la producción.');
+  }
   const activoProd = !['borrador', 'presupuestado', 'entregado', 'cancelado'].includes(o.estado);
   const tablaItems = TBL({ 'aria-label': 'ítems del pedido' },
     h('thead', null, h('tr', null, ['Descripción', 'Cant.', 'Precio unit.', 'Subtotal', 'Reservado', 'Entregado', 'Falta fabricar', 'Trabajos', ''].map((t, i) => h('th', { scope: 'col' }, t)))),
@@ -143,6 +153,7 @@ async function detalle(app, cont, id) {
       h('td', { class: 'num' }, i.productId ? i.reservado : '—'), h('td', { class: 'num' }, i.entregado), h('td', { class: 'num' }, activoProd && i.productId ? i.faltaFabricar : '—'),
       h('td', null, i.trabajos.map((j) => h('a', { href: `#/trabajos/${j.id}`, style: 'margin-right:6px' }, j.numero))),
       h('td', null, h('span', { class: 'acciones' },
+        puede && !i.productId && !['entregado', 'cancelado'].includes(o.estado) ? h('button', { type: 'button', class: 'primario', 'data-asociar': i.id, onclick: () => asociarProducto(i) }, 'Asociar producto') : null,
         puede && activoProd && i.productId && i.faltaFabricar > 0 ? h('button', { type: 'button', onclick: () => accion(() => app.pedidos.planificarTrabajo(i.id, newId()), (j) => (j.creados?.length > 1 ? `${j.creados.length} trabajos planificados (uno por combinación de colores): ${j.creados.map((x) => x.numero).join(', ')}.` : `Trabajo ${j.numero} planificado para ${j.piezasPrevistas} piezas.`)) }, 'Planificar producción') : null,
         editable ? h('button', { type: 'button', onclick: async () => { if (await confirmar({ titulo: 'Quitar ítem', mensaje: `¿Quitar "${i.descripcion}"?`, textoOk: 'Quitar', peligro: true })) accion(() => app.pedidos.eliminarItem(i.id), 'Ítem quitado.'); } }, 'Quitar') : null))))));
   const t = o.totales;

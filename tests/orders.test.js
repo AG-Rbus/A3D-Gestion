@@ -568,3 +568,53 @@ test('cantidad de colores propia del presupuesto: 3 colores sobre una receta de 
   assert.equal(job.gramosPrevistosCg, 2 * (1600 + 50));
   assert.deepEqual(await e.errores(), []);
 });
+
+// ---------- Rediseño: planificar desde el tablero y asociar producto a un ítem libre ----------
+test('asociarProducto: un ítem libre (sin producto) de un pedido desde presupuesto recibe producto y ya se puede planificar', async () => {
+  const e = await entorno();
+  const q = await e.presup.crear({ customerId: e.cliente.id }, e.clave());
+  const entrada = await e.presup.entradaDesdeReceta(e.version.id, 25);
+  await e.presup.agregarItem(q.id, { descripcion: 'Pieza libre', productId: null, recipeVersionId: null, entrada, precio: { metodo: 'manual', manualCentavos: 90000 } });
+  await e.presup.emitir(q.id, { confirmaBajoCosto: true }, e.clave());
+  const ped = await e.pedidos.crearDesdePresupuesto(q.id, { cliente: { id: e.cliente.id } }, e.clave());
+  await e.pedidos.cambiarEstado(ped.id, 'confirmado', {}, e.clave());
+  let d = await e.pedidos.obtener(ped.id);
+  const it = d.items[0];
+  assert.equal(it.productId, null);
+  const totalAntes = d.pedido.totales.totalCentavos;
+  await assert.rejects(() => e.pedidos.planificarTrabajo(it.id, e.clave()), /no tiene producto asociado/);
+  const r = await e.pedidos.asociarProducto(it.id, e.producto.id, e.clave());
+  assert.equal(r.productId, e.producto.id);
+  d = await e.pedidos.obtener(ped.id);
+  assert.equal(d.pedido.totales.totalCentavos, totalAntes, 'asociar el producto no cambia importes');
+  assert.equal((await e.pedidos.colaProduccion()).length, 1);
+  const job = await e.pedidos.planificarTrabajo(it.id, e.clave());
+  assert.equal(job.piezasPrevistas, 25);
+  await assert.rejects(() => e.pedidos.asociarProducto(it.id, e.producto.id, e.clave()), /ya tiene producto/);
+  assert.deepEqual(await e.errores(), []);
+});
+
+test('planificarPedido: planifica todo lo pendiente, pasa el pedido a En producción e informa los ítems sin producto', async () => {
+  const e = await entorno();
+  const p = await e.pedidos.crear({ customerId: e.cliente.id }, e.clave());
+  await e.pedidos.agregarItem(p.id, itemManual(e, { cantidad: 3 }), e.clave());
+  await e.pedidos.agregarItem(p.id, { descripcion: 'Libre', cantidad: 1, precioUnitarioCentavos: 1000 }, e.clave());
+  await e.pedidos.cambiarEstado(p.id, 'confirmado', {}, e.clave());
+  const r = await e.pedidos.planificarPedido(p.id, 'pp-1');
+  assert.equal(r.creados.length, 1); assert.equal(r.creados[0].piezasPrevistas, 3);
+  assert.deepEqual(r.sinProducto.map((i) => i.descripcion), ['Libre']);
+  assert.equal((await e.pedidos.obtener(p.id)).pedido.estado, 'en_produccion');
+  const otra = await e.pedidos.planificarPedido(p.id, 'pp-1');
+  assert.equal(otra.creados.length, 0, 'repetir no duplica trabajos');
+  assert.equal((await e.trabajos.listar()).length, 1);
+});
+
+test('planificarPedido sin ítems con producto no cambia el estado y lo avisa', async () => {
+  const e = await entorno();
+  const p = await e.pedidos.crear({ customerId: e.cliente.id }, e.clave());
+  await e.pedidos.agregarItem(p.id, { descripcion: 'Libre', cantidad: 1, precioUnitarioCentavos: 1000 }, e.clave());
+  await e.pedidos.cambiarEstado(p.id, 'confirmado', {}, e.clave());
+  const r = await e.pedidos.planificarPedido(p.id, 'pp-2');
+  assert.equal(r.creados.length, 0); assert.equal(r.sinProducto.length, 1);
+  assert.equal((await e.pedidos.obtener(p.id)).pedido.estado, 'confirmado');
+});

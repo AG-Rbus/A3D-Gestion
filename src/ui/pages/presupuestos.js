@@ -657,10 +657,14 @@ async function editorItem(app, cont, quoteId, itemId) {
     if (rs.length && editable) { toggleReceta.checked = true; pintarToggle(); if (!rs.some((r) => r.vigente.id === selReceta.value)) { selReceta.value = rs[0].vigente.id; aplicarReceta(); } }
   });
   const seccion = (titulo, ...hijos) => h('section', { style: 'margin-bottom:18px' }, h('h2', { class: 'titulo-seccion' }, titulo), ...hijos);
+  // Sin producto el pedido no sabe con qué receta fabricarlo: se avisa antes de guardar.
+  const avisoLibre = h('p', { class: 'aviso-linea aviso chico', id: 'it-aviso-libre', style: 'margin:10px 0 0' }, 'Sin producto no se va a poder planificar la producción de este ítem cuando sea pedido. Elegí el producto si se fabrica.');
+  const pintarAvisoLibre = () => { avisoLibre.hidden = !!selProd.value; };
+  selProd.addEventListener('change', pintarAvisoLibre);
   poner(cont, h('form', { onsubmit: guardar, novalidate: true },
     h('div', { class: 'entre', style: 'margin-bottom:12px' }, h('h2', { style: 'margin:0' }, item ? 'Editar ítem' : 'Agregar ítem'), h('span', { class: 'chico suave' }, q.numero)),
     seccion('1 · Pieza',
-      h('div', { class: 'rejilla' }, campo('producto', 'Producto', selProd), campo('descripcion', 'Descripción (sale en el PDF)', descripcion)),
+      h('div', { class: 'rejilla' }, campo('producto', 'Producto', selProd), campo('descripcion', 'Descripción (sale en el PDF)', descripcion)), avisoLibre,
       h('label', { class: 'item-tarjeta', for: 'it-usa-receta', style: 'margin-top:10px;cursor:pointer' }, h('div', { class: 'cuerpo' }, h('span', { class: 'titulo' }, 'Partir de una receta'), h('span', { class: 'chico suave' }, 'Completa gramos y tiempo; podés cambiarlos')), toggleReceta),
       cReceta,
       h('div', { class: 'rejilla', style: 'grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px' },
@@ -690,7 +694,7 @@ async function editorItem(app, cont, quoteId, itemId) {
     errores,
     editable ? h('button', { type: 'submit', class: 'primario', id: 'it-guardar', style: 'width:100%;min-height:56px;font-size:1.05rem' }, item ? 'Guardar cambios' : 'Agregar al presupuesto') : null,
     h('div', { class: 'acciones' }, h('a', { class: 'boton', href: `#/presupuestos/${quoteId}` }, 'Volver'))));
-  pintarSegPrecio(); pintarToggle(); pintarSegBobinas();
+  pintarSegPrecio(); pintarToggle(); pintarSegBobinas(); pintarAvisoLibre();
   iniciarColores();
   await calcular();
 }

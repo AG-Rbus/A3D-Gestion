@@ -57,6 +57,11 @@ try {
   const enPres = await page.locator('#col-presupuestado .pedido-tarjeta').count();
   await page.locator('#col-presupuestado .pedido-tarjeta button.primario').first().click(); await page.waitForTimeout(800);
   ok('«Confirmar →» mueve el pedido a Confirmado', (await page.locator('#col-presupuestado .pedido-tarjeta').count()) === enPres - 1 && (await page.locator('#col-confirmado .pedido-tarjeta').count()) >= 2);
+  const conf = page.locator('#col-confirmado .pedido-tarjeta', { hasText: 'Martín' });
+  ok('Un pedido confirmado ofrece «Planificar producción» y avisa qué falta', /Planificar producción/.test(await conf.locator('button.primario').textContent()) && /Sin planificar/.test((await conf.locator('.insignia').allTextContents()).join(' ')));
+  const jobsAntes = await app(async () => (await window.__app.trabajos.listar()).length);
+  await conf.locator('button.primario').click(); await page.waitForTimeout(900);
+  ok('«Planificar producción» crea el trabajo y pasa el pedido a En producción', (await app(async () => (await window.__app.trabajos.listar()).length)) === jobsAntes + 1 && (await page.locator('#col-produccion .pedido-tarjeta', { hasText: 'Martín' }).count()) === 1);
 
   // 4. Registrar consumo con Total y Pieza
   await ir('consumo');
