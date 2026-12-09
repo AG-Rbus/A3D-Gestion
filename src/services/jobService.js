@@ -19,11 +19,14 @@ export class JobService {
   constructor(store, ctx, settings) { this.store = store; this.ctx = ctx; this.settings = settings; }
 
   async listar() {
-    const [js, vs, rs, ps, ms] = await Promise.all(['productionJobs', 'recipeVersions', 'recipes', 'products', 'machines'].map((c) => this.store.getAll(c)));
+    const [js, vs, rs, ps, ms, its, os, cs] = await Promise.all(['productionJobs', 'recipeVersions', 'recipes', 'products', 'machines', 'orderItems', 'orders', 'customers'].map((c) => this.store.getAll(c)));
     const ver = new Map(vs.map((v) => [v.id, v])); const rec = new Map(rs.map((r) => [r.id, r])); const prod = new Map(ps.map((p) => [p.id, p])); const maq = new Map(ms.map((m) => [m.id, m]));
+    const item = new Map(its.map((i) => [i.id, i])); const ped = new Map(os.map((o) => [o.id, o])); const cli = new Map(cs.map((c) => [c.id, c]));
+    // Pedido del trabajo (si se planificó para uno): número, lo que se vendió y el cliente, para distinguir trabajos del mismo producto.
+    const pedidoDe = (j) => { const it = j.orderItemId && item.get(j.orderItemId); const o = it && ped.get(it.orderId); return o ? { id: o.id, numero: o.numero, descripcion: it.descripcion, cliente: cli.get(o.customerId)?.nombre || '' } : null; };
     return js.filter((j) => !j.deletedAt).map((j) => {
       const v = ver.get(j.recipeVersionId); const r = v && rec.get(v.recipeId); const p = r && prod.get(r.productId);
-      return { ...j, version: v || null, receta: r || null, producto: p || null, maquina: maq.get(j.machineId) || null };
+      return { ...j, nombre: j.nombre || '', version: v || null, receta: r || null, producto: p || null, maquina: maq.get(j.machineId) || null, pedido: pedidoDe(j) };
     }).sort((a, b) => String(b.numero).localeCompare(String(a.numero), 'es', { numeric: true }));
   }
 
@@ -91,6 +94,20 @@ export class JobService {
       const n = touch(j, cambios, this.ctx);
       await tx.put('productionJobs', n);
       await audit(tx, this.ctx, 'trabajo_actualizado', 'productionJobs', id, `Trabajo ${j.numero} actualizado`);
+      return n;
+    });
+  }
+
+  /** Nombre a mano del trabajo (en cualquier estado; no cambia nada más). Vacío = vuelve al nombre automático. */
+  async renombrar(id, nombre) {
+    return this.store.transaction([...COLS, 'auditLog'], 'rw', async (tx) => {
+      const j = await tx.get('productionJobs', id);
+      if (!j || j.deletedAt) throw new NotFoundError('productionJobs', id);
+      const limpio = String(nombre ?? '').trim();
+      if (limpio.length > 120) throw new ValidationError('El nombre puede tener hasta 120 caracteres.');
+      const n = touch(j, { nombre: limpio }, this.ctx);
+      await tx.put('productionJobs', n);
+      await audit(tx, this.ctx, 'trabajo_renombrado', 'productionJobs', id, limpio ? `Trabajo ${j.numero} renombrado: ${limpio}` : `Trabajo ${j.numero}: vuelve al nombre automático`);
       return n;
     });
   }
@@ -249,7 +266,7 @@ export class JobService {
       const rec = newRecord({
         numero: await nextNumber(tx, 'trabajo', settings, this.ctx), origen: j.origen, orderItemId: j.orderItemId, recipeVersionId: j.recipeVersionId, machineId: j.machineId,
         piezasPrevistas: faltan, ...calcularPrevisto(versionEfectiva(v, j.ajustes), faltan), ajustes: j.ajustes || null, estado: 'planificado', inicio: null, fin: null, resultado: null, piezasBuenas: null,
-        minutosReales: null, minutosManuales: null, motivoFalla: '', reimpresionDeId: j.id, cierreOperacionKey: null, notas: `Reimpresión de ${j.numero}`
+        minutosReales: null, minutosManuales: null, motivoFalla: '', reimpresionDeId: j.id, cierreOperacionKey: null, notas: `Reimpresión de ${j.numero}`, nombre: j.nombre ? `${j.nombre} (reimpresión)` : ''
       }, this.ctx);
       await tx.add('productionJobs', rec);
       await audit(tx, this.ctx, 'trabajo_reimpresion', 'productionJobs', rec.id, `Trabajo ${rec.numero}: reimpresión de ${j.numero}`);

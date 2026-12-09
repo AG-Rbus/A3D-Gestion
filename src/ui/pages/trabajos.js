@@ -5,7 +5,7 @@ import { h, poner, toast, confirmar, mensajeDeError, fechaHora } from '../dom.js
 import { crearTabla } from '../componentes/tabla.js';
 import { dialogoForm } from '../componentes/dialogo.js';
 import { formatARS, formatGrams, parseGramsToCg } from '../../domain/money.js';
-import { ESTADOS_TRABAJO, RESULTADOS, DEFECTOS, ETIQUETA_DEFECTO, previstoPorColor, versionEfectiva } from '../../domain/jobRules.js';
+import { ESTADOS_TRABAJO, RESULTADOS, DEFECTOS, ETIQUETA_DEFECTO, previstoPorColor, versionEfectiva, tituloTrabajo } from '../../domain/jobRules.js';
 
 const MAX_BOBINAS = 6;
 import { newId } from '../../domain/hash.js';
@@ -34,11 +34,11 @@ async function lista(app, cont) {
 
   const tabla = () => crearTabla({
     etiqueta: 'trabajos', filas, vacio, ordenInicial: 'numero',
-    textoBusqueda: (f) => `${f.numero} ${f.producto?.nombre || ''} ${f.receta?.nombre || ''} ${f.maquina?.codigo || ''}`,
+    textoBusqueda: (f) => `${f.numero} ${f.nombre || ''} ${f.pedido?.descripcion || ''} ${f.pedido?.numero || ''} ${f.pedido?.cliente || ''} ${f.producto?.nombre || ''} ${f.receta?.nombre || ''} ${f.maquina?.codigo || ''}`,
     filtros: [{ clave: 'estado', etiqueta: 'Estado', opciones: ESTADOS_TRABAJO.map((e) => [e, ETQ_ESTADO[e]]), coincide: (f, v) => f.estado === v }],
     columnas: [
       { clave: 'numero', titulo: 'N.º', valor: (f) => f.numero, render: (f) => h('a', { href: `#/trabajos/${f.id}` }, f.numero) },
-      { clave: 'producto', titulo: 'Producto', valor: (f) => f.producto?.nombre || '', render: (f) => (f.producto ? `${f.producto.nombre} · ${f.receta?.nombre} v${f.version?.numero}` : '—') },
+      { clave: 'producto', titulo: 'Trabajo', valor: (f) => tituloTrabajo(f).titulo, render: (f) => { const t = tituloTrabajo(f); return h('span', null, t.titulo, t.detalle ? h('div', { class: 'chico suave' }, t.detalle) : null); } },
       { clave: 'piezas', titulo: 'Piezas', num: true, valor: (f) => f.piezasPrevistas, render: (f) => (f.estado === 'cerrado' ? `${f.piezasBuenas} de ${f.piezasPrevistas}` : String(f.piezasPrevistas)) },
       { clave: 'maquina', titulo: 'Máquina', valor: (f) => f.maquina?.codigo || '', render: (f) => f.maquina?.codigo || '—' },
       { clave: 'origen', titulo: 'Origen', valor: (f) => f.origen || '', render: (f) => (f.origen === 'pedido' ? 'Pedido' : 'Stock') },
@@ -70,7 +70,7 @@ async function lista(app, cont) {
       const malas = j.piezasMalas || Math.max(0, (j.piezasPrevistas || 0) - (j.piezasBuenas || 0));
       return h('div', { class: 'item-tarjeta error', style: 'flex-direction:column;align-items:stretch' },
         h('div', { class: 'entre chico', style: 'color:#D9A6A0' }, h('a', { href: `#/trabajos/${j.id}`, style: 'color:inherit' }, `${j.numero} · ${fechaHora(j.fin)}`), h('span', null, ETQ_RES[j.resultado] || '')),
-        h('span', { class: 'titulo' }, `${j.producto?.nombre || ''} · ${j.piezasPrevistas} previstas`),
+        h('span', { class: 'titulo' }, `${tituloTrabajo(j).titulo} · ${j.piezasPrevistas} previstas`), tituloTrabajo(j).detalle ? h('span', { class: 'chico', style: 'color:#D9A6A0' }, tituloTrabajo(j).detalle) : null,
         h('div', { class: 'fila', style: 'flex-wrap:wrap;gap:6px' }, h('span', { class: 'insignia ok' }, `${j.piezasBuenas ?? 0} buenas`), malas ? h('span', { class: 'insignia error' }, `${malas} con falla`) : null,
           j.defecto ? h('span', { class: 'insignia' }, ETIQUETA_DEFECTO[j.defecto] || j.defecto) : (j.motivoFalla ? h('span', { class: 'insignia' }, j.motivoFalla) : null)),
         puede && !yaRepuestos.has(j.id) ? h('button', { type: 'button', class: 'primario', onclick: async () => { try { const t = await app.escribir(() => app.trabajos.reimprimir(j.id, newId())); toast(`Reimpresión ${t.numero} planificada.`, 'ok'); lista(app, cont); } catch (e) { toast(mensajeDeError(e), 'error'); } } }, `Reimprimir las ${malas || ''} que faltan`.replace('  ', ' ')) : h('span', { class: 'chico suave' }, yaRepuestos.has(j.id) ? 'Reimpresión ya planificada.' : ''));
@@ -78,7 +78,7 @@ async function lista(app, cont) {
 
   // --- Tablero por estado
   const tarjetaJob = (j) => h('li', { class: 'tarjeta-trabajo' },
-    h('a', { href: `#/trabajos/${j.id}` }, h('strong', null, j.numero)), ` ${j.producto?.nombre || ''} · ${j.piezasPrevistas} pieza${j.piezasPrevistas === 1 ? '' : 's'}`,
+    h('a', { href: `#/trabajos/${j.id}` }, h('strong', null, j.numero)), ` ${tituloTrabajo(j).titulo} · ${j.piezasPrevistas} pieza${j.piezasPrevistas === 1 ? '' : 's'}`, tituloTrabajo(j).detalle ? h('div', { class: 'chico suave' }, tituloTrabajo(j).detalle) : null,
     h('br'), h('span', { class: 'meta' }, `${j.maquina?.codigo || 'Sin máquina'} · ${horas(j.minutosPrevistos || 0)} previstas${j.origen === 'pedido' ? ' · de pedido' : ''}${j.estado === 'en_curso' && j.inicio ? ` · terminaría ${fechaHora(new Date(Date.parse(j.inicio) + (j.minutosPrevistos || 0) * 60000).toISOString())}` : ''}${j.estado === 'cerrado' ? ` · ${j.piezasBuenas} buenas${j.resultado && j.resultado !== 'ok' ? ` (${ETQ_RES[j.resultado].toLowerCase()})` : ''}` : ''}`));
   const col = (titulo, js, vacioTxt) => h('section', { class: 'columna-tablero', 'aria-label': titulo },
     h('h3', null, `${titulo} (${js.length})`), js.length ? h('ul', { class: 'lista-simple' }, js.map(tarjetaJob)) : h('p', { class: 'meta' }, vacioTxt));
@@ -270,15 +270,26 @@ async function ficha(app, cont, id) {
     if (v) await accion(() => app.trabajos.actualizar(id, { piezasPrevistas: Number(v.piezas), machineId: v.m || null, notas: v.notas }), 'Trabajo actualizado.');
   }
 
+  async function renombrar() {
+    const v = await dialogoForm({ titulo: 'Nombre del trabajo', textoOk: 'Guardar',
+      texto: 'Para distinguirlo en las listas (por ejemplo, dos pedidos del mismo producto). Si lo dejás vacío se usa la descripción del pedido o el producto.',
+      campos: [{ nombre: 'nombre', etiqueta: 'Nombre', valor: j.nombre || '', ayuda: `Automático: ${j.pedido?.descripcion || j.producto?.nombre || '—'}` }],
+      validar: (x) => (x.nombre.trim().length > 120 ? ['Hasta 120 caracteres.'] : []) });
+    if (v) await accion(() => app.trabajos.renombrar(id, v.nombre), v.nombre.trim() ? 'Nombre actualizado.' : 'Vuelve al nombre automático.');
+  }
+
   let costo = null;
   if (j.estado === 'cerrado') { try { costo = await app.trabajos.costoReal(id); } catch { costo = null; } }
   const fila = (t, v) => h('tr', null, h('th', { scope: 'row' }, t), h('td', null, v));
   poner(cont,
     h('section', { class: 'tarjeta' },
+      h('div', { class: 'meta' }, `Trabajo ${j.numero}`, tituloTrabajo(j).detalle ? ` · ` : '', j.pedido ? h('a', { href: `#/pedidos/${j.pedido.id}` }, tituloTrabajo(j).detalle) : null),
+      h('div', { class: 'entre', style: 'align-items:flex-start' },
+        h('h2', { style: 'margin:.2rem 0', id: 'trabajo-titulo' }, tituloTrabajo(j).titulo),
+        ro ? null : h('button', { type: 'button', id: 'trabajo-renombrar', onclick: renombrar, 'aria-label': 'Cambiar el nombre del trabajo' }, 'Cambiar nombre')),
+      h('div', { class: 'meta' }, j.producto ? `${j.producto.code} · ${j.producto.nombre} — ${j.receta?.nombre} v${j.version?.numero}` : 'Receta eliminada'),
       j.version?.tipoImpresion === 'multicolor' ? h('div', { class: 'meta', id: 'trabajo-colores' }, `Multicolor · previsto por color: ${previstoPorColor(versionEfectiva(j.version, j.ajustes), j.piezasPrevistas).map((c) => `${c.etiqueta}${c.color ? ` (${c.color})` : ''} ${formatGrams(c.gramosPrevistosCg)}`).join(' · ')}`) : null,
       (() => { const ef = versionEfectiva(j.version, j.ajustes); const cs = ef?.tipoImpresion === 'multicolor' ? [] : [ef?.color].filter(Boolean); return cs.length ? h('div', { class: 'meta', id: 'trabajo-color' }, `Color: ${cs.join(', ')}`) : null; })(),
-      h('div', { class: 'meta' }, j.producto ? `${j.producto.code} · ${j.producto.nombre} — ${j.receta?.nombre} v${j.version?.numero}` : 'Receta eliminada'),
-      h('h2', { style: 'margin:.2rem 0' }, `Trabajo ${j.numero}`),
       h('p', null, h('span', { class: `estado ${CLS_ESTADO[j.estado]}` }, ETQ_ESTADO[j.estado]), ' ', j.resultado ? h('span', { class: `estado ${j.resultado === 'ok' ? 'ok' : 'error'}` }, ETQ_RES[j.resultado]) : null,
         j.reimpresionDeId ? h('span', { class: 'meta' }, ' · reimpresión de otro trabajo') : null),
       h('div', { class: 'acciones' },

@@ -155,3 +155,50 @@ test('guardarDesdeFicha crea una versión nueva (vigente) si la anterior ya se u
   assert.equal(det.lineas[r.version.id].length, 1);
   await assert.rejects(() => recetas.guardarDesdeFicha(receta.id, { cambios: versionDesdeFicha(ficha2), lineas: [] }, 'g3'), /ya|duplic/i);
 });
+
+// ---------- Nombre del trabajo ----------
+import { tituloTrabajo } from '../src/domain/jobRules.js';
+
+test('tituloTrabajo: nombre propio > descripción del ítem del pedido > producto; el pedido y el cliente van aparte', () => {
+  const producto = { nombre: 'Llavero Personalizado' };
+  assert.deepEqual(tituloTrabajo({ producto }), { titulo: 'Llavero Personalizado', detalle: '' });
+  assert.deepEqual(tituloTrabajo({ producto, pedido: { numero: 'PED-0003', descripcion: 'Llavero ICE Barber', cliente: 'ICE Barber' } }),
+    { titulo: 'Llavero ICE Barber', detalle: 'PED-0003 · ICE Barber' });
+  assert.deepEqual(tituloTrabajo({ nombre: '  Llaveros logo nuevo ', producto, pedido: { numero: 'PED-0003', descripcion: 'Llavero ICE', cliente: '' } }),
+    { titulo: 'Llaveros logo nuevo', detalle: 'PED-0003' });
+  assert.deepEqual(tituloTrabajo({ producto: null }), { titulo: 'Trabajo sin producto', detalle: '' });
+});
+
+test('el trabajo trae el pedido, el cliente y un nombre editable en cualquier estado (la reimpresión lo conserva)', async () => {
+  const { JobService } = await import('../src/services/jobService.js');
+  const { MachineService } = await import('../src/services/machineService.js');
+  const { OrderService } = await import('../src/services/orderService.js');
+  const { CustomerService } = await import('../src/services/customerService.js');
+  const store = await nuevoStore();
+  const settings = new SettingsService(store, ctxA);
+  const recetas = new RecipeService(store, ctxA, settings);
+  const trabajos = new JobService(store, ctxA, settings);
+  const pedidos = new OrderService(store, ctxA, settings, trabajos);
+  const inv = new InventoryService(store, ctxA, settings);
+  const maq = await new MachineService(store, ctxA, settings).crear({ nombre: 'A1' }, 'm1');
+  const bob = (await inv.crearBobina({ marca: 'A', material: 'PLA', color: 'Negro', pesoInicialCg: 100000, costoCentavos: 100000 }, 'b1')).spool;
+  const p = await new ProductService(store, ctxA, settings).crear({ nombre: 'Llavero' }, 'p1');
+  await recetas.crear(p.id, { nombre: 'Std' }, versionDesdeFicha({ materialTipo: 'PLA', piezasPorPlaca: 10, minImpresionPlaca: 60, colores: [{ totalCg: 2000, piezaCg: 1500 }] }), 'r1');
+  const cli = await new CustomerService(store, ctxA, settings).crear({ nombre: 'ICE Barber' }, 'c1');
+  const o = await pedidos.crear({ customerId: cli.id }, 'o1');
+  await pedidos.agregarItem(o.id, { descripcion: 'Llavero ICE', productId: p.id, cantidad: 10, precioUnitarioCentavos: 1000 }, 'i1');
+  await pedidos.cambiarEstado(o.id, 'confirmado', {}, 'e1');
+  const { creados: [j] } = await pedidos.planificarPedido(o.id, 'pl1');
+  let l = (await trabajos.listar()).find((x) => x.id === j.id);
+  assert.deepEqual(l.pedido, { id: o.id, numero: o.numero, descripcion: 'Llavero ICE', cliente: 'ICE Barber' });
+  await trabajos.iniciar(j.id, maq.id);
+  await trabajos.renombrar(j.id, 'Llaveros ICE (logo dorado)');
+  await trabajos.cerrar(j.id, { resultado: 'parcial', piezasBuenas: 6, piezasMalas: 4, defecto: 'despegue', motivoFalla: 'Se despegaron 4', minutosReales: 60, minutosManuales: 0, consumos: [{ spoolId: bob.id, gramosCg: 2000 }] }, 'cerrar1');
+  await trabajos.renombrar(j.id, 'Llaveros ICE · lote 1');
+  l = (await trabajos.listar()).find((x) => x.id === j.id);
+  assert.equal(l.nombre, 'Llaveros ICE · lote 1');
+  const re = await trabajos.reimprimir(j.id, 'rei1');
+  assert.equal(re.nombre, 'Llaveros ICE · lote 1 (reimpresión)');
+  await trabajos.renombrar(j.id, '');
+  assert.equal((await trabajos.listar()).find((x) => x.id === j.id).nombre, '', 'vacío vuelve al nombre automático');
+});

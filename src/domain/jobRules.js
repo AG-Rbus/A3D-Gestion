@@ -138,3 +138,15 @@ export function validateCierre(d) {
   }
   return e;
 }
+
+/**
+ * Cómo se nombra un trabajo en las listas: el nombre que le puso la persona; si no tiene, lo que se vendió
+ * (descripción del ítem del pedido, que distingue dos pedidos del mismo producto); si no, el producto.
+ * El pedido y el cliente van en el detalle.
+ */
+export function tituloTrabajo(j) {
+  const propio = String(j?.nombre ?? '').trim();
+  const titulo = propio || j?.pedido?.descripcion || j?.producto?.nombre || 'Trabajo sin producto';
+  const detalle = j?.pedido ? [j.pedido.numero, j.pedido.cliente].filter(Boolean).join(' · ') : '';
+  return { titulo, detalle };
+}

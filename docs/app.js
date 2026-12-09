@@ -25057,6 +25057,12 @@
     }
     return e2;
   }
+  function tituloTrabajo(j2) {
+    const propio = String(j2?.nombre ?? "").trim();
+    const titulo = propio || j2?.pedido?.descripcion || j2?.producto?.nombre || "Trabajo sin producto";
+    const detalle3 = j2?.pedido ? [j2.pedido.numero, j2.pedido.cliente].filter(Boolean).join(" \xB7 ") : "";
+    return { titulo, detalle: detalle3 };
+  }
 
   // src/services/jobService.js
   init_errors();
@@ -25366,16 +25372,24 @@
       this.settings = settings;
     }
     async listar() {
-      const [js, vs, rs, ps, ms] = await Promise.all(["productionJobs", "recipeVersions", "recipes", "products", "machines"].map((c4) => this.store.getAll(c4)));
+      const [js, vs, rs, ps, ms, its, os, cs] = await Promise.all(["productionJobs", "recipeVersions", "recipes", "products", "machines", "orderItems", "orders", "customers"].map((c4) => this.store.getAll(c4)));
       const ver = new Map(vs.map((v3) => [v3.id, v3]));
       const rec = new Map(rs.map((r2) => [r2.id, r2]));
       const prod = new Map(ps.map((p4) => [p4.id, p4]));
       const maq = new Map(ms.map((m4) => [m4.id, m4]));
+      const item = new Map(its.map((i4) => [i4.id, i4]));
+      const ped = new Map(os.map((o3) => [o3.id, o3]));
+      const cli = new Map(cs.map((c4) => [c4.id, c4]));
+      const pedidoDe = (j2) => {
+        const it2 = j2.orderItemId && item.get(j2.orderItemId);
+        const o3 = it2 && ped.get(it2.orderId);
+        return o3 ? { id: o3.id, numero: o3.numero, descripcion: it2.descripcion, cliente: cli.get(o3.customerId)?.nombre || "" } : null;
+      };
       return js.filter((j2) => !j2.deletedAt).map((j2) => {
         const v3 = ver.get(j2.recipeVersionId);
         const r2 = v3 && rec.get(v3.recipeId);
         const p4 = r2 && prod.get(r2.productId);
-        return { ...j2, version: v3 || null, receta: r2 || null, producto: p4 || null, maquina: maq.get(j2.machineId) || null };
+        return { ...j2, nombre: j2.nombre || "", version: v3 || null, receta: r2 || null, producto: p4 || null, maquina: maq.get(j2.machineId) || null, pedido: pedidoDe(j2) };
       }).sort((a3, b3) => String(b3.numero).localeCompare(String(a3.numero), "es", { numeric: true }));
     }
     async obtener(id) {
@@ -25460,6 +25474,19 @@
         const n3 = touch(j2, cambios, this.ctx);
         await tx.put("productionJobs", n3);
         await audit(tx, this.ctx, "trabajo_actualizado", "productionJobs", id, `Trabajo ${j2.numero} actualizado`);
+        return n3;
+      });
+    }
+    /** Nombre a mano del trabajo (en cualquier estado; no cambia nada más). Vacío = vuelve al nombre automático. */
+    async renombrar(id, nombre) {
+      return this.store.transaction([...COLS3, "auditLog"], "rw", async (tx) => {
+        const j2 = await tx.get("productionJobs", id);
+        if (!j2 || j2.deletedAt) throw new NotFoundError("productionJobs", id);
+        const limpio2 = String(nombre ?? "").trim();
+        if (limpio2.length > 120) throw new ValidationError("El nombre puede tener hasta 120 caracteres.");
+        const n3 = touch(j2, { nombre: limpio2 }, this.ctx);
+        await tx.put("productionJobs", n3);
+        await audit(tx, this.ctx, "trabajo_renombrado", "productionJobs", id, limpio2 ? `Trabajo ${j2.numero} renombrado: ${limpio2}` : `Trabajo ${j2.numero}: vuelve al nombre autom\xE1tico`);
         return n3;
       });
     }
@@ -25644,7 +25671,8 @@
           motivoFalla: "",
           reimpresionDeId: j2.id,
           cierreOperacionKey: null,
-          notas: `Reimpresi\xF3n de ${j2.numero}`
+          notas: `Reimpresi\xF3n de ${j2.numero}`,
+          nombre: j2.nombre ? `${j2.nombre} (reimpresi\xF3n)` : ""
         }, this.ctx);
         await tx.add("productionJobs", rec);
         await audit(tx, this.ctx, "trabajo_reimpresion", "productionJobs", rec.id, `Trabajo ${rec.numero}: reimpresi\xF3n de ${j2.numero}`);
@@ -48444,11 +48472,14 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
       filas,
       vacio: vacio2,
       ordenInicial: "numero",
-      textoBusqueda: (f3) => `${f3.numero} ${f3.producto?.nombre || ""} ${f3.receta?.nombre || ""} ${f3.maquina?.codigo || ""}`,
+      textoBusqueda: (f3) => `${f3.numero} ${f3.nombre || ""} ${f3.pedido?.descripcion || ""} ${f3.pedido?.numero || ""} ${f3.pedido?.cliente || ""} ${f3.producto?.nombre || ""} ${f3.receta?.nombre || ""} ${f3.maquina?.codigo || ""}`,
       filtros: [{ clave: "estado", etiqueta: "Estado", opciones: ESTADOS_TRABAJO.map((e2) => [e2, ETQ_ESTADO4[e2]]), coincide: (f3, v3) => f3.estado === v3 }],
       columnas: [
         { clave: "numero", titulo: "N.\xBA", valor: (f3) => f3.numero, render: (f3) => h("a", { href: `#/trabajos/${f3.id}` }, f3.numero) },
-        { clave: "producto", titulo: "Producto", valor: (f3) => f3.producto?.nombre || "", render: (f3) => f3.producto ? `${f3.producto.nombre} \xB7 ${f3.receta?.nombre} v${f3.version?.numero}` : "\u2014" },
+        { clave: "producto", titulo: "Trabajo", valor: (f3) => tituloTrabajo(f3).titulo, render: (f3) => {
+          const t3 = tituloTrabajo(f3);
+          return h("span", null, t3.titulo, t3.detalle ? h("div", { class: "chico suave" }, t3.detalle) : null);
+        } },
         { clave: "piezas", titulo: "Piezas", num: true, valor: (f3) => f3.piezasPrevistas, render: (f3) => f3.estado === "cerrado" ? `${f3.piezasBuenas} de ${f3.piezasPrevistas}` : String(f3.piezasPrevistas) },
         { clave: "maquina", titulo: "M\xE1quina", valor: (f3) => f3.maquina?.codigo || "", render: (f3) => f3.maquina?.codigo || "\u2014" },
         { clave: "origen", titulo: "Origen", valor: (f3) => f3.origen || "", render: (f3) => f3.origen === "pedido" ? "Pedido" : "Stock" },
@@ -48493,7 +48524,8 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
           "div",
           { class: "item-tarjeta error", style: "flex-direction:column;align-items:stretch" },
           h("div", { class: "entre chico", style: "color:#D9A6A0" }, h("a", { href: `#/trabajos/${j2.id}`, style: "color:inherit" }, `${j2.numero} \xB7 ${fechaHora(j2.fin)}`), h("span", null, ETQ_RES[j2.resultado] || "")),
-          h("span", { class: "titulo" }, `${j2.producto?.nombre || ""} \xB7 ${j2.piezasPrevistas} previstas`),
+          h("span", { class: "titulo" }, `${tituloTrabajo(j2).titulo} \xB7 ${j2.piezasPrevistas} previstas`),
+          tituloTrabajo(j2).detalle ? h("span", { class: "chico", style: "color:#D9A6A0" }, tituloTrabajo(j2).detalle) : null,
           h(
             "div",
             { class: "fila", style: "flex-wrap:wrap;gap:6px" },
@@ -48517,7 +48549,8 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
       "li",
       { class: "tarjeta-trabajo" },
       h("a", { href: `#/trabajos/${j2.id}` }, h("strong", null, j2.numero)),
-      ` ${j2.producto?.nombre || ""} \xB7 ${j2.piezasPrevistas} pieza${j2.piezasPrevistas === 1 ? "" : "s"}`,
+      ` ${tituloTrabajo(j2).titulo} \xB7 ${j2.piezasPrevistas} pieza${j2.piezasPrevistas === 1 ? "" : "s"}`,
+      tituloTrabajo(j2).detalle ? h("div", { class: "chico suave" }, tituloTrabajo(j2).detalle) : null,
       h("br"),
       h("span", { class: "meta" }, `${j2.maquina?.codigo || "Sin m\xE1quina"} \xB7 ${horas(j2.minutosPrevistos || 0)} previstas${j2.origen === "pedido" ? " \xB7 de pedido" : ""}${j2.estado === "en_curso" && j2.inicio ? ` \xB7 terminar\xEDa ${fechaHora(new Date(Date.parse(j2.inicio) + (j2.minutosPrevistos || 0) * 6e4).toISOString())}` : ""}${j2.estado === "cerrado" ? ` \xB7 ${j2.piezasBuenas} buenas${j2.resultado && j2.resultado !== "ok" ? ` (${ETQ_RES[j2.resultado].toLowerCase()})` : ""}` : ""}`)
     );
@@ -48823,6 +48856,16 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
       });
       if (v3) await accion(() => app.trabajos.actualizar(id, { piezasPrevistas: Number(v3.piezas), machineId: v3.m || null, notas: v3.notas }), "Trabajo actualizado.");
     }
+    async function renombrar() {
+      const v3 = await dialogoForm({
+        titulo: "Nombre del trabajo",
+        textoOk: "Guardar",
+        texto: "Para distinguirlo en las listas (por ejemplo, dos pedidos del mismo producto). Si lo dej\xE1s vac\xEDo se usa la descripci\xF3n del pedido o el producto.",
+        campos: [{ nombre: "nombre", etiqueta: "Nombre", valor: j2.nombre || "", ayuda: `Autom\xE1tico: ${j2.pedido?.descripcion || j2.producto?.nombre || "\u2014"}` }],
+        validar: (x3) => x3.nombre.trim().length > 120 ? ["Hasta 120 caracteres."] : []
+      });
+      if (v3) await accion(() => app.trabajos.renombrar(id, v3.nombre), v3.nombre.trim() ? "Nombre actualizado." : "Vuelve al nombre autom\xE1tico.");
+    }
     let costo = null;
     if (j2.estado === "cerrado") {
       try {
@@ -48837,14 +48880,20 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
       h(
         "section",
         { class: "tarjeta" },
+        h("div", { class: "meta" }, `Trabajo ${j2.numero}`, tituloTrabajo(j2).detalle ? ` \xB7 ` : "", j2.pedido ? h("a", { href: `#/pedidos/${j2.pedido.id}` }, tituloTrabajo(j2).detalle) : null),
+        h(
+          "div",
+          { class: "entre", style: "align-items:flex-start" },
+          h("h2", { style: "margin:.2rem 0", id: "trabajo-titulo" }, tituloTrabajo(j2).titulo),
+          ro ? null : h("button", { type: "button", id: "trabajo-renombrar", onclick: renombrar, "aria-label": "Cambiar el nombre del trabajo" }, "Cambiar nombre")
+        ),
+        h("div", { class: "meta" }, j2.producto ? `${j2.producto.code} \xB7 ${j2.producto.nombre} \u2014 ${j2.receta?.nombre} v${j2.version?.numero}` : "Receta eliminada"),
         j2.version?.tipoImpresion === "multicolor" ? h("div", { class: "meta", id: "trabajo-colores" }, `Multicolor \xB7 previsto por color: ${previstoPorColor(versionEfectiva(j2.version, j2.ajustes), j2.piezasPrevistas).map((c4) => `${c4.etiqueta}${c4.color ? ` (${c4.color})` : ""} ${formatGrams(c4.gramosPrevistosCg)}`).join(" \xB7 ")}`) : null,
         (() => {
           const ef = versionEfectiva(j2.version, j2.ajustes);
           const cs = ef?.tipoImpresion === "multicolor" ? [] : [ef?.color].filter(Boolean);
           return cs.length ? h("div", { class: "meta", id: "trabajo-color" }, `Color: ${cs.join(", ")}`) : null;
         })(),
-        h("div", { class: "meta" }, j2.producto ? `${j2.producto.code} \xB7 ${j2.producto.nombre} \u2014 ${j2.receta?.nombre} v${j2.version?.numero}` : "Receta eliminada"),
-        h("h2", { style: "margin:.2rem 0" }, `Trabajo ${j2.numero}`),
         h(
           "p",
           null,
