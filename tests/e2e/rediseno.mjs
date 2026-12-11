@@ -134,6 +134,27 @@ try {
   await page.click('#est-completo'); await page.waitForTimeout(600);
   ok('«Ver todo el detalle» abre la vista completa', await page.isVisible('#est-simple'));
 
+  // 9b. Calculadora: mismo cálculo que el presupuesto, sin registrar nada
+  const docsAntes = await app(async () => (await window.__app.presupuestos.listar()).length);
+  await ir('mas'); await page.click('#mas-calculadora'); await page.waitForTimeout(600);
+  ok('Más › Calculadora abre', await page.isVisible('#calc-resultado'));
+  await page.fill('#calc-cantidad', '24'); await page.fill('#calc-ppp', '12'); await page.fill('#calc-min', '2:10');
+  await page.fill('#calc-b0-total', '38,6'); await page.fill('#calc-b0-pieza', '31,2'); await page.waitForTimeout(700);
+  ok('Calcula torre y descargado (Total − Pieza)', (await page.textContent('#calc-b0-resto')).includes('7,4'));
+  const costo1 = await page.textContent('#calc-costo');
+  ok('Muestra costo, precio y total', /\$/.test(costo1) && /\$/.test(await page.textContent('#calc-precio')) && /\$/.test(await page.textContent('#calc-total')), costo1);
+  await page.click('#calc-metodo button:nth-child(2)'); await page.fill('#calc-pct', '200'); await page.waitForTimeout(600);
+  const pr = (t) => Number(t.replace(/[^0-9,]/g, '').replace(',', '.'));
+  ok('Recargo 200 % ≈ triple del costo', Math.abs(pr(await page.textContent('#calc-precio')) - 3 * pr(await page.textContent('#calc-costo'))) <= 2);
+  await page.fill('#calc-probar', '1'); await page.waitForTimeout(500);
+  ok('Probar un precio bajo avisa pérdida', (await page.textContent('#calc-probar-res')).startsWith('Perdés'));
+  await page.click('#calc-nbobinas button:nth-child(2)'); await page.waitForTimeout(300);
+  ok('Se pueden cargar 2 bobinas', await page.isVisible('#calc-b1-total'));
+  ok('No hay botón para crear presupuesto', (await page.getByText('Crear presupuesto').count()) === 0);
+  ok('La calculadora no guarda presupuestos', (await app(async () => (await window.__app.presupuestos.listar()).length)) === docsAntes);
+  await page.click('#calc-limpiar'); await page.waitForTimeout(500);
+  ok('Limpiar vuelve a empezar', (await page.inputValue('#calc-cantidad')) === '1');
+
   // 10. PC: menú lateral agrupado, sin barra inferior
   await page.setViewportSize({ width: 1280, height: 900 }); await ir('productos');
   ok('En la PC se ve el menú lateral y no la barra inferior', await page.isVisible('#lateral') && !(await page.isVisible('#nav-inferior')));

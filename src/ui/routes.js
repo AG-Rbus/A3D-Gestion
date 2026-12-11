@@ -14,6 +14,7 @@ import clientes from './pages/clientes.js';
 import catalogo from './pages/catalogo.js';
 import estadisticas from './pages/estadisticas.js';
 import trabajos from './pages/trabajos.js';
+import calculadora from './pages/calculadora.js';
 import simulador from './pages/simulador.js';
 import consumo from './pages/consumo.js';
 
@@ -28,6 +29,7 @@ export const RUTAS = [
   { id: 'mas', titulo: 'Más', pagina: mas, grupo: null, inferior: { icono: 'menu', texto: 'Más' } },
   { id: 'productos', titulo: 'Productos', pagina: productos, grupo: 'Gestión', padre: 'mas' },
   { id: 'trabajos', titulo: 'Trabajos', pagina: trabajos, grupo: 'Gestión', padre: 'mas' },
+  { id: 'calculadora', titulo: 'Calculadora', pagina: calculadora, grupo: 'Gestión', padre: 'mas' },
   { id: 'maquinas', titulo: 'Máquinas', pagina: maquinas, grupo: 'Gestión', padre: 'mas' },
   { id: 'estadisticas', titulo: 'Estadísticas', pagina: estadisticas, grupo: 'Gestión', padre: 'mas' },
   { id: 'catalogo', titulo: 'Catálogo PDF', pagina: catalogo, grupo: 'Gestión', padre: 'mas' },

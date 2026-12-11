@@ -19692,17 +19692,17 @@
           }
           return this.pathLength;
         }
-        getPointOnCubicBezier(pct4, p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y) {
-          var x3 = p4x * CB1(pct4) + p3x * CB2(pct4) + p2x * CB3(pct4) + p1x * CB4(pct4);
-          var y3 = p4y * CB1(pct4) + p3y * CB2(pct4) + p2y * CB3(pct4) + p1y * CB4(pct4);
+        getPointOnCubicBezier(pct5, p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y) {
+          var x3 = p4x * CB1(pct5) + p3x * CB2(pct5) + p2x * CB3(pct5) + p1x * CB4(pct5);
+          var y3 = p4y * CB1(pct5) + p3y * CB2(pct5) + p2y * CB3(pct5) + p1y * CB4(pct5);
           return {
             x: x3,
             y: y3
           };
         }
-        getPointOnQuadraticBezier(pct4, p1x, p1y, p2x, p2y, p3x, p3y) {
-          var x3 = p3x * QB1(pct4) + p2x * QB2(pct4) + p1x * QB3(pct4);
-          var y3 = p3y * QB1(pct4) + p2y * QB2(pct4) + p1y * QB3(pct4);
+        getPointOnQuadraticBezier(pct5, p1x, p1y, p2x, p2y, p3x, p3y) {
+          var x3 = p3x * QB1(pct5) + p2x * QB2(pct5) + p1x * QB3(pct5);
+          var y3 = p3y * QB1(pct5) + p2y * QB2(pct5) + p1y * QB3(pct5);
           return {
             x: x3,
             y: y3
@@ -23462,9 +23462,9 @@
     const q2 = (2n * n3 + d2) / (2n * d2);
     return Number(negativo ? -q2 : q2);
   }
-  function pctToBp(pct4) {
-    if (typeof pct4 !== "number" || !Number.isFinite(pct4)) throw new ValidationError("Porcentaje inv\xE1lido.");
-    return Math.round(pct4 * 100);
+  function pctToBp(pct5) {
+    if (typeof pct5 !== "number" || !Number.isFinite(pct5)) throw new ValidationError("Porcentaje inv\xE1lido.");
+    return Math.round(pct5 * 100);
   }
   function parseAmountToCents(entrada) {
     if (typeof entrada === "number") {
@@ -23486,7 +23486,7 @@
     };
     const ultimoPunto = s3.lastIndexOf(".");
     const ultimaComa = s3.lastIndexOf(",");
-    let entero2;
+    let entero3;
     let decimales = "";
     if (ultimoPunto !== -1 && ultimaComa !== -1) {
       const sep = ultimoPunto > ultimaComa ? "." : ",";
@@ -23494,7 +23494,7 @@
       const parteEntera = s3.slice(0, idx);
       if (!/[.,]/.test(parteEntera) ? false : !gruposValidos(parteEntera)) throw new ValidationError("Importe con formato ambiguo.");
       if (/[.,]/.test(parteEntera) && parteEntera.split(/[.,]/).some((x3, i4, a3) => i4 > 0 && a3[i4 - 1] === "")) throw new ValidationError("Importe con formato ambiguo.");
-      entero2 = parteEntera.replace(/[.,]/g, "");
+      entero3 = parteEntera.replace(/[.,]/g, "");
       decimales = s3.slice(idx + 1);
     } else if (ultimaComa !== -1 || ultimoPunto !== -1) {
       const sep = ultimaComa !== -1 ? "," : ".";
@@ -23502,21 +23502,21 @@
       const ultimo = partes[partes.length - 1];
       if (partes.length > 2) {
         if (!gruposValidos(s3)) throw new ValidationError("Importe con formato ambiguo.");
-        entero2 = partes.join("");
+        entero3 = partes.join("");
       } else if (sep === "." && ultimo.length === 3 && partes[0].length >= 1 && partes[0].length <= 3) {
-        entero2 = partes.join("");
+        entero3 = partes.join("");
       } else {
-        entero2 = partes[0];
+        entero3 = partes[0];
         decimales = ultimo;
       }
     } else {
-      entero2 = s3;
+      entero3 = s3;
     }
-    if (entero2 === "") entero2 = "0";
-    if (!/^\d+$/.test(entero2) || decimales !== "" && !/^\d+$/.test(decimales)) {
+    if (entero3 === "") entero3 = "0";
+    if (!/^\d+$/.test(entero3) || decimales !== "" && !/^\d+$/.test(decimales)) {
       throw new ValidationError("Importe inv\xE1lido.");
     }
-    let centavos = BigInt(entero2) * 100n;
+    let centavos = BigInt(entero3) * 100n;
     if (decimales.length > 0) {
       const base = BigInt((decimales + "00").slice(0, 2));
       centavos += base;
@@ -28578,6 +28578,7 @@
     producto: ["M12 3 21 8 12 13 3 8Z", "M3 8v8l9 5 9-5V8"],
     trabajo: ["M3 3h18v18H3z", "M3 8h18", "M9 8v4h6V8"],
     maquina: ["M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6", "M12 2v3", "M12 19v3", "M2 12h3", "M19 12h3", "M5 5l2 2", "M17 17l2 2", "M5 19l2-2", "M17 7l2-2"],
+    calculadora: ["M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M8 6h8v4H8z", "M8 14h.01", "M12 14h.01", "M16 14h.01", "M8 18h.01", "M12 18h.01", "M16 18h.01"],
     estadisticas: ["M4 20V10", "M10 20V4", "M16 20v-7", "M22 20H2"],
     alerta: ["M12 9v4", "M12 17h.01", "M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"],
     volver: ["m15 18-6-6 6-6"],
@@ -28797,7 +28798,13 @@
         caja("#/productos", "producto", "Productos"),
         caja("#/trabajos", "trabajo", "Trabajos", fallas ? h("span", { class: "chico", style: "color:var(--error)" }, ` \xB7 ${fallas} con falla`) : null),
         caja("#/maquinas", "maquina", "M\xE1quinas"),
-        caja("#/estadisticas", "estadisticas", "Estad\xEDsticas")
+        caja("#/estadisticas", "estadisticas", "Estad\xEDsticas"),
+        h(
+          "a",
+          { href: "#/calculadora", id: "mas-calculadora", style: "grid-column:1/-1;flex-direction:row;align-items:center;min-height:0" },
+          icono("calculadora", { tam: 26 }),
+          h("span", null, "Calculadora", h("span", { class: "chico suave", style: "display:block;font-weight:400" }, "Costo y precio de una impresi\xF3n, sin registrar nada."))
+        )
       ),
       h(
         "nav",
@@ -29860,6 +29867,65 @@
     };
   }
 
+  // src/ui/componentes/extras.js
+  async function pedirExtra(insumos2) {
+    const v3 = await dialogoForm({
+      titulo: "Agregar insumo o costo",
+      textoOk: "Agregar",
+      campos: [
+        campoInsumo(insumos2, ""),
+        { nombre: "tipo", etiqueta: "Tipo", tipo: "select", valor: "insumo", opciones: [["insumo", "Insumo"], ["postprocesado", "Postprocesado"], ["otro", "Otro costo"]] },
+        { nombre: "descripcion", etiqueta: "Descripci\xF3n", obligatorio: true },
+        { nombre: "cantidad", etiqueta: "Cantidad", valor: "1", inputmode: "decimal", obligatorio: true },
+        { nombre: "unidad", etiqueta: "Unidad", valor: "u" },
+        { nombre: "costo", etiqueta: "Costo por unidad ($)", inputmode: "decimal", obligatorio: true },
+        { nombre: "aplicaA", etiqueta: "Se aplica", tipo: "select", valor: "pieza", opciones: [["pieza", "Por cada pieza"], ["trabajo", "Una vez por trabajo"]] }
+      ],
+      validar: (x3) => {
+        try {
+          const n3 = Number(String(x3.cantidad).replace(",", "."));
+          if (!(n3 > 0)) return ["La cantidad debe ser mayor que cero."];
+          parseAmountToCents(x3.costo);
+          return [];
+        } catch (e2) {
+          return [e2.message];
+        }
+      }
+    });
+    if (!v3) return null;
+    return { tipo: v3.tipo, descripcion: v3.descripcion.trim(), supplyId: v3.supplyId || null, cantidadMilli: Math.round(Number(String(v3.cantidad).replace(",", ".")) * 1e3), unidad: v3.unidad || "u", costoUnitarioCentavos: parseAmountToCents(v3.costo), aplicaA: v3.aplicaA };
+  }
+  function listaExtras(cont, lineas, { insumos: insumos2, ro = false, idAgregar, alCambiar }) {
+    const pintar = () => poner(cont, h(
+      "div",
+      { class: "lista-enlaces" },
+      lineas.map((l3, i4) => h(
+        "div",
+        { class: "entre", style: "padding:12px 14px;border-bottom:1px solid var(--borde)" },
+        h("div", null, h("div", { style: "font-weight:600" }, l3.descripcion), h("div", { class: "chico suave" }, `${String(l3.cantidadMilli / 1e3).replace(".", ",")} ${l3.unidad || "u"} ${l3.aplicaA === "pieza" ? "por pieza" : "por trabajo"}${l3.supplyId ? " \xB7 descuenta del inventario" : ""}`)),
+        h(
+          "div",
+          { class: "fila" },
+          h("span", null, formatARS(Math.round(l3.costoUnitarioCentavos * l3.cantidadMilli / 1e3))),
+          ro ? null : h("button", { type: "button", "aria-label": `Quitar ${l3.descripcion}`, onclick: () => {
+            lineas.splice(i4, 1);
+            pintar();
+            alCambiar();
+          } }, "\u2715")
+        )
+      )),
+      ro ? null : h("button", { type: "button", id: idAgregar, style: "color:var(--primario);font-weight:600;justify-content:flex-start", onclick: async () => {
+        const l3 = await pedirExtra(insumos2);
+        if (l3) {
+          lineas.push(l3);
+          pintar();
+          alCambiar();
+        }
+      } }, "+ Insumo o costo (im\xE1n, argolla, pintura, caja\u2026)")
+    ));
+    pintar();
+  }
+
   // src/domain/duracion.js
   init_errors();
   function parseDuracionAMin(texto2, unidad = "min") {
@@ -30007,57 +30073,7 @@
       }));
     }
     const contLineas = h("div", { id: "rf-lineas" });
-    function pintarLineas() {
-      poner(contLineas, h(
-        "div",
-        { class: "lista-enlaces" },
-        estado.lineas.map((l3, i4) => h(
-          "div",
-          { class: "entre", style: "padding:12px 14px;border-bottom:1px solid var(--borde)" },
-          h("div", null, h("div", { style: "font-weight:600" }, l3.descripcion), h("div", { class: "chico suave" }, `${String(l3.cantidadMilli / 1e3).replace(".", ",")} ${l3.unidad || "u"} ${l3.aplicaA === "pieza" ? "por pieza" : "por trabajo"}${l3.supplyId ? " \xB7 descuenta del inventario" : ""}`)),
-          h(
-            "div",
-            { class: "fila" },
-            h("span", null, formatARS(Math.round(l3.costoUnitarioCentavos * l3.cantidadMilli / 1e3))),
-            ro ? null : h("button", { type: "button", "aria-label": `Quitar ${l3.descripcion}`, onclick: () => {
-              estado.lineas.splice(i4, 1);
-              pintarLineas();
-              programar();
-            } }, "\u2715")
-          )
-        )),
-        ro ? null : h("button", { type: "button", id: "rf-agregar-extra", style: "color:var(--primario);font-weight:600;justify-content:flex-start", onclick: agregarExtra }, "+ Insumo o costo (im\xE1n, argolla, pintura, caja\u2026)")
-      ));
-    }
-    async function agregarExtra() {
-      const v3 = await dialogoForm({
-        titulo: "Agregar insumo o costo",
-        textoOk: "Agregar",
-        campos: [
-          campoInsumo(insumos2, ""),
-          { nombre: "tipo", etiqueta: "Tipo", tipo: "select", valor: "insumo", opciones: [["insumo", "Insumo"], ["postprocesado", "Postprocesado"], ["otro", "Otro costo"]] },
-          { nombre: "descripcion", etiqueta: "Descripci\xF3n", obligatorio: true },
-          { nombre: "cantidad", etiqueta: "Cantidad", valor: "1", inputmode: "decimal", obligatorio: true },
-          { nombre: "unidad", etiqueta: "Unidad", valor: "u" },
-          { nombre: "costo", etiqueta: "Costo por unidad ($)", inputmode: "decimal", obligatorio: true },
-          { nombre: "aplicaA", etiqueta: "Se aplica", tipo: "select", valor: "pieza", opciones: [["pieza", "Por cada pieza"], ["trabajo", "Una vez por trabajo"]] }
-        ],
-        validar: (x3) => {
-          try {
-            const n3 = Number(String(x3.cantidad).replace(",", "."));
-            if (!(n3 > 0)) return ["La cantidad debe ser mayor que cero."];
-            parseAmountToCents(x3.costo);
-            return [];
-          } catch (e2) {
-            return [e2.message];
-          }
-        }
-      });
-      if (!v3) return;
-      estado.lineas.push({ tipo: v3.tipo, descripcion: v3.descripcion.trim(), supplyId: v3.supplyId || null, cantidadMilli: Math.round(Number(String(v3.cantidad).replace(",", ".")) * 1e3), unidad: v3.unidad || "u", costoUnitarioCentavos: parseAmountToCents(v3.costo), aplicaA: v3.aplicaA });
-      pintarLineas();
-      programar();
-    }
+    const pintarLineas = () => listaExtras(contLineas, estado.lineas, { insumos: insumos2, ro, idAgregar: "rf-agregar-extra", alCambiar: programar });
     const cifras = h("div", { class: "cifras", id: "rf-cifras", "aria-live": "polite", style: "margin-bottom:14px" });
     const desglose = h("div", { id: "rf-desglose" });
     function leerFicha() {
@@ -30356,12 +30372,12 @@
     );
     pintar();
   }
-  var num2 = (txt, nombre, { entero: entero2 = false } = {}) => {
+  var num2 = (txt, nombre, { entero: entero3 = false } = {}) => {
     const t3 = String(txt).trim().replace(",", ".");
     if (t3 === "") return null;
     const n3 = Number(t3);
     if (!Number.isFinite(n3)) throw new Error(`"${nombre}" no es un n\xFAmero v\xE1lido.`);
-    if (entero2 && !Number.isInteger(n3)) throw new Error(`"${nombre}" debe ser un n\xFAmero entero.`);
+    if (entero3 && !Number.isInteger(n3)) throw new Error(`"${nombre}" debe ser un n\xFAmero entero.`);
     return n3;
   };
   async function cuerpoDatos(app, cont, id) {
@@ -31036,7 +31052,7 @@
         toast(mensajeDeError(e2), "error");
       }
     };
-    const entero2 = (x3, n3) => {
+    const entero3 = (x3, n3) => {
       const v3 = Number(String(x3).trim());
       if (!Number.isInteger(v3)) throw new Error(`${n3} debe ser un n\xFAmero entero.`);
       return v3;
@@ -31055,7 +31071,7 @@
         ],
         validar: (x3) => {
           try {
-            if (entero2(x3.cant, "La cantidad") <= 0) return ["La cantidad debe ser mayor que cero."];
+            if (entero3(x3.cant, "La cantidad") <= 0) return ["La cantidad debe ser mayor que cero."];
           } catch (e2) {
             return [e2.message];
           }
@@ -31072,7 +31088,7 @@
         campos: [{ nombre: "cont", etiqueta: "Cantidad contada *", inputmode: "numeric", obligatorio: true }, { nombre: "motivo", etiqueta: "Motivo *", obligatorio: true, valor: "Recuento f\xEDsico" }],
         validar: (x3) => {
           try {
-            if (entero2(x3.cont, "La cantidad") < 0) return ["No puede ser negativa."];
+            if (entero3(x3.cont, "La cantidad") < 0) return ["No puede ser negativa."];
           } catch (e2) {
             return [e2.message];
           }
@@ -31433,7 +31449,7 @@
     const FILTROS = [["activas", "Con saldo", (f3) => !["agotada", "descartada"].includes(f3.estado)], ["casi", "Casi vac\xEDas", (f3) => f3._alerta === "casi_vacia"], ["todas", "Todas", () => true]];
     const tarjetaBobina = (f3) => {
       const saldo = f3.saldoCache ?? 0;
-      const pct4 = f3.pesoInicialCg > 0 ? Math.max(0, Math.min(100, Math.round(saldo / f3.pesoInicialCg * 100))) : 0;
+      const pct5 = f3.pesoInicialCg > 0 ? Math.max(0, Math.min(100, Math.round(saldo / f3.pesoInicialCg * 100))) : 0;
       const casi = f3._alerta === "casi_vacia";
       return h(
         "a",
@@ -31443,7 +31459,7 @@
           "div",
           { class: "cuerpo" },
           h("div", { class: "entre" }, h("span", { class: "titulo" }, f3.color), h("b", { style: casi ? "color:var(--aviso)" : null }, g(saldo))),
-          h("div", { class: `barra-progreso${casi ? " aviso" : ""}`, role: "img", "aria-label": `Queda el ${pct4} %` }, h("span", { style: `width:${pct4}%` })),
+          h("div", { class: `barra-progreso${casi ? " aviso" : ""}`, role: "img", "aria-label": `Queda el ${pct5} %` }, h("span", { style: `width:${pct5}%` })),
           h("div", { class: "chico suave" }, `${f3.codigo} \xB7 ${f3.marca} ${f3.material}`, casi ? " \xB7 casi vac\xEDa" : "", f3.estado === "agotada" ? " \xB7 agotada" : "", f3.estado === "descartada" ? " \xB7 descartada" : "")
         ),
         f3.fotoHash ? imagen(app, f3.fotoHash, { alt: "", clase: "miniatura" }) : null
@@ -31990,12 +32006,12 @@
       h("div", { class: filas.length ? "tarjeta" : false }, tabla)
     );
   }
-  var decimal = (txt, nombre, { entero: entero2 = false } = {}) => {
+  var decimal = (txt, nombre, { entero: entero3 = false } = {}) => {
     const t3 = String(txt).trim().replace(",", ".");
     if (t3 === "") return null;
     const n3 = Number(t3);
     if (!Number.isFinite(n3)) throw new Error(`"${nombre}" no es un n\xFAmero v\xE1lido.`);
-    if (entero2 && !Number.isInteger(n3)) throw new Error(`"${nombre}" debe ser un n\xFAmero entero.`);
+    if (entero3 && !Number.isInteger(n3)) throw new Error(`"${nombre}" debe ser un n\xFAmero entero.`);
     return n3;
   };
   var gramosCg2 = (txt, nombre) => {
@@ -46320,12 +46336,12 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
       ) : null
     );
   }
-  var decimal2 = (txt, n3, { entero: entero2 = false } = {}) => {
+  var decimal2 = (txt, n3, { entero: entero3 = false } = {}) => {
     const t3 = String(txt).trim().replace(",", ".");
     if (t3 === "") return null;
     const v3 = Number(t3);
     if (!Number.isFinite(v3)) throw new Error(`"${n3}" no es un n\xFAmero v\xE1lido.`);
-    if (entero2 && !Number.isInteger(v3)) throw new Error(`"${n3}" debe ser un n\xFAmero entero.`);
+    if (entero3 && !Number.isInteger(v3)) throw new Error(`"${n3}" debe ser un n\xFAmero entero.`);
     return v3;
   };
   var gCg = (t3, n3) => {
@@ -48972,6 +48988,331 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
     );
   }
 
+  // src/domain/calculadora.js
+  init_errors();
+  function costoPonderado(bobinas) {
+    let costo = 0;
+    let gramos5 = 0;
+    for (const b3 of bobinas || []) {
+      if (b3.costoCentavos == null || !(b3.pesoInicialCg > 0)) continue;
+      const g4 = b3.gramosCg > 0 ? b3.gramosCg : 1;
+      costo += b3.costoCentavos / b3.pesoInicialCg * g4;
+      gramos5 += g4;
+    }
+    return gramos5 ? { costoCentavos: Math.round(costo * 1e5 / gramos5), pesoCg: 1e5 } : null;
+  }
+  var entero2 = (v3, min, que) => {
+    if (!Number.isSafeInteger(v3) || v3 < min) throw new ValidationError(`${que}: un entero de ${min} o m\xE1s.`);
+    return v3;
+  };
+  function entradaCalculadora(f3) {
+    const cantidad = entero2(f3.cantidad, 1, "Cantidad");
+    const piezasPorPlaca = entero2(f3.piezasPorPlaca, 1, "Piezas por placa");
+    if (!(f3.minImpresionPlaca > 0)) throw new ValidationError("Carg\xE1 el tiempo de impresi\xF3n por placa.");
+    if (!f3.bobinas?.length) throw new ValidationError("Carg\xE1 al menos una bobina.");
+    let pieza = 0;
+    let soporte = 0;
+    f3.bobinas.forEach((b3, i4) => {
+      try {
+        const r2 = desdeSlicer({ totalCg: b3.totalCg, piezaCg: b3.piezaCg ?? 0 });
+        pieza += r2.piezaCg;
+        soporte += r2.soporteCg;
+      } catch (e2) {
+        throw new ValidationError(`Bobina ${i4 + 1}: ${e2.message}`);
+      }
+    });
+    return {
+      cantidad,
+      piezasPorPlaca,
+      gramosPlacaCg: pieza,
+      gramosSoporteCg: soporte,
+      mermaPct: null,
+      minImpresionPlaca: f3.minImpresionPlaca,
+      minPreparacion: f3.minPreparacion || 0,
+      minManualUnidad: f3.minManualUnidad || 0,
+      potenciaW: f3.maquina?.potenciaW ?? null,
+      usoMaquinaHoraCentavos: f3.maquina?.usoHoraCentavos ?? null,
+      machineId: f3.maquina?.id ?? null,
+      materialTipo: String(f3.materialTipo ?? "").trim(),
+      color: String(f3.color ?? "").trim(),
+      materialRef: f3.materialRef ?? null,
+      lineas: f3.lineas || [],
+      indirectos: []
+    };
+  }
+
+  // src/ui/pages/calculadora.js
+  var MAX_BOBINAS3 = 4;
+  var gramos4 = (cg) => cg ? String(Math.round(cg) / 100).replace(".", ",") : "";
+  var leerG3 = (t3) => String(t3).trim() ? parseGramsToCg(t3) : null;
+  var pct4 = (bp2) => `${String(Math.round(bp2 / 10) / 10).replace(".", ",")} %`;
+  async function calculadora(app, cont) {
+    const [settings, bobinasTodas, maquinas2, insumos2, productos2, recetas2] = await Promise.all([
+      app.settings.get(),
+      app.inventario.listarBobinas({ incluirDescartadas: false }),
+      app.maquinas.listar(),
+      app.stock.listarInsumos(),
+      app.productos.listar(),
+      app.recetas.listar()
+    ]);
+    const bobinas = bobinasTodas.filter((b3) => b3.estado !== "descartada");
+    const conReceta = recetas2.filter((r2) => r2.vigente && r2.estado !== "descontinuada");
+    const usables = maquinas2.filter((m4) => m4.estado !== "fuera_de_servicio");
+    const pred = usables.find((m4) => m4.id === settings.produccion?.maquinaPredeterminadaId) || usables[0] || null;
+    const estado = { filas: [], lineas: [], metodo: settings.precios.metodoPredeterminado === "recargo" ? "recargo" : "margen" };
+    const campo = (id, et3, el, ayuda) => h("div", { class: "campo" }, h("label", { for: id }, et3), el, ayuda ? h("span", { class: "ayuda" }, ayuda) : null);
+    const num4 = (id, valor) => h("input", { id, type: "text", inputmode: "decimal", value: valor ?? "" });
+    const resultado = h("section", { id: "calc-resultado", "aria-live": "polite", class: "tarjeta", style: "background:var(--primario-suave);border-color:#5A3210;position:sticky;top:0;z-index:5" });
+    const selProd = h(
+      "select",
+      { id: "calc-producto" },
+      h("option", { value: "" }, "\u2014 pieza suelta \u2014"),
+      conReceta.map((r2) => h("option", { value: r2.vigente.id }, `${r2.producto.nombre} \xB7 ${r2.nombre}`))
+    );
+    const cantidad = num4("calc-cantidad", "1");
+    const piezas = num4("calc-ppp", "1");
+    const tiempo = campoDuracion({ id: "calc-min", valorMin: null });
+    const infoPlacas = h("p", { class: "chico suave", id: "calc-placas", style: "margin:6px 0 0" });
+    const material = h("input", { id: "calc-material", type: "text", list: "calc-materiales", value: "PLA" });
+    const segBobinas = h("div", { class: "segmentado", role: "group", "aria-label": "\xBFCu\xE1ntas bobinas usa?", id: "calc-nbobinas" });
+    const contFilas = h("div", { class: "lista-tarjetas", id: "calc-bobinas" });
+    const opcionesBobina = [["", "\u2014 promedio del material \u2014"], ...bobinas.map((b3) => [b3.id, `${b3.codigo} \xB7 ${b3.material} ${b3.color}${b3.costoCentavos != null && b3.pesoInicialCg ? ` \xB7 ${formatARS(Math.round(b3.costoCentavos * 1e5 / b3.pesoInicialCg))}/kg` : ""}`])];
+    function fila(datos2 = {}) {
+      const i4 = estado.filas.length;
+      const f3 = {
+        spool: h("select", { id: `calc-b${i4}-bobina`, "aria-label": `Bobina ${i4 + 1}` }, opcionesBobina.map(([v3, t3]) => h("option", { value: v3, selected: v3 === (datos2.spoolId || "") }, t3))),
+        total: num4(`calc-b${i4}-total`, gramos4(datos2.totalCg)),
+        pieza: num4(`calc-b${i4}-pieza`, gramos4(datos2.piezaCg)),
+        resto: h("b", { id: `calc-b${i4}-resto` }, "\u2014"),
+        muestra: h("span")
+      };
+      for (const el of [f3.spool, f3.total, f3.pieza]) {
+        el.addEventListener("input", programar);
+        el.addEventListener("change", programar);
+      }
+      f3.el = h(
+        "div",
+        { class: "tarjeta", style: "margin:0;display:flex;flex-direction:column;gap:10px" },
+        h("div", { class: "fila" }, f3.muestra, h("div", { style: "flex:1;min-width:0" }, f3.spool)),
+        h("div", { class: "rejilla", style: "grid-template-columns:repeat(2,minmax(0,1fr));gap:10px" }, campo(f3.total.id, "Total (g)", f3.total), campo(f3.pieza.id, "Pieza (g)", f3.pieza)),
+        h("div", { class: "calculado" }, h("span", { class: "suave" }, "Torre + descargado"), f3.resto)
+      );
+      return f3;
+    }
+    function ponerBobinas(n3, datos2 = []) {
+      while (estado.filas.length < n3) estado.filas.push(fila(datos2[estado.filas.length]));
+      estado.filas.length = n3;
+      datos2.forEach((d2, i4) => {
+        const f3 = estado.filas[i4];
+        if (!f3) return;
+        f3.spool.value = d2.spoolId || "";
+        f3.total.value = gramos4(d2.totalCg);
+        f3.pieza.value = gramos4(d2.piezaCg);
+      });
+      poner(segBobinas, Array.from({ length: MAX_BOBINAS3 }, (_3, k2) => h("button", { type: "button", "aria-pressed": String(n3 === k2 + 1), onclick: () => {
+        ponerBobinas(k2 + 1);
+        programar();
+      } }, String(k2 + 1))));
+      poner(contFilas, estado.filas.map((f3) => f3.el));
+    }
+    const selMaq = h(
+      "select",
+      { id: "calc-maquina" },
+      h("option", { value: "" }, "\u2014 sin impresora (sin luz ni desgaste) \u2014"),
+      usables.map((m4) => h("option", { value: m4.id, selected: m4.id === pred?.id }, `${m4.nombre || m4.codigo}${m4.potenciaW ? ` \xB7 ${m4.potenciaW} W` : ""}`))
+    );
+    const prep = campoDuracion({ id: "calc-prep", valorMin: 0 });
+    const manual = campoDuracion({ id: "calc-manual", valorMin: 0 });
+    const contExtras = h("div", { id: "calc-extras" });
+    const segMetodo = h("div", { class: "segmentado", role: "group", "aria-label": "C\xF3mo calcular el precio", id: "calc-metodo" });
+    const valorMetodo = num4("calc-pct", "");
+    const etMetodo = h("label", { for: "calc-pct" });
+    const probar = num4("calc-probar", "");
+    const resProbar = h("p", { id: "calc-probar-res", "aria-live": "polite", class: "chico", style: "margin:6px 0 0" });
+    function pintarMetodo() {
+      poner(segMetodo, [["margen", "Margen"], ["recargo", "Recargo"]].map(([k2, t3]) => h("button", { type: "button", "aria-pressed": String(estado.metodo === k2), onclick: () => {
+        estado.metodo = k2;
+        pintarMetodo();
+        programar();
+      } }, t3)));
+      etMetodo.textContent = estado.metodo === "margen" ? "Margen sobre el precio (%)" : "Recargo sobre el costo (%)";
+      valorMetodo.placeholder = `${estado.metodo === "margen" ? settings.precios.margenObjetivoPct : settings.precios.recargoPct} (Configuraci\xF3n)`;
+      valorMetodo.value = "";
+    }
+    const desglose = h("div", { id: "calc-desglose" });
+    const errores = h("div", { "aria-live": "polite", id: "calc-errores" });
+    for (const el of [cantidad, piezas, tiempo, material, selMaq, prep, manual, valorMetodo, probar]) {
+      el.addEventListener("input", programar);
+      el.addEventListener("change", programar);
+    }
+    selProd.addEventListener("change", async () => {
+      const r2 = conReceta.find((x3) => x3.vigente.id === selProd.value);
+      if (!r2) return;
+      const f3 = fichaDesdeVersion(r2.vigente);
+      piezas.value = String(f3.piezasPorPlaca);
+      tiempo.value = f3.minImpresionPlaca == null ? "" : String(f3.minImpresionPlaca);
+      material.value = f3.materialTipo || material.value;
+      if (f3.machineId && usables.some((m4) => m4.id === f3.machineId)) selMaq.value = f3.machineId;
+      prep.value = String(r2.vigente.minPreparacion ?? 0);
+      manual.value = String(r2.vigente.minManualUnidad ?? 0);
+      if (Number(cantidad.value) < f3.piezasPorPlaca) cantidad.value = String(f3.piezasPorPlaca);
+      const det = await app.recetas.obtener(r2.id);
+      estado.lineas.splice(0, estado.lineas.length, ...(det.lineas[r2.vigente.id] || []).map(({ tipo, descripcion, supplyId, cantidadMilli, unidad, costoUnitarioCentavos, aplicaA }) => ({ tipo, descripcion, supplyId, cantidadMilli, unidad, costoUnitarioCentavos, aplicaA })));
+      pintarExtras();
+      ponerBobinas(Math.min(MAX_BOBINAS3, f3.colores.length), f3.colores.map((c4) => ({ ...c4, spoolId: (bobinas.find((b3) => c4.color && b3.color.toLowerCase() === c4.color.toLowerCase() && b3.material.toLowerCase() === (f3.materialTipo || "").toLowerCase()) || {}).id })));
+      programar();
+    });
+    const pintarExtras = () => listaExtras(contExtras, estado.lineas, { insumos: insumos2, idAgregar: "calc-agregar-extra", alCambiar: programar });
+    let temporizador = null;
+    let turno = 0;
+    function programar() {
+      clearTimeout(temporizador);
+      temporizador = setTimeout(calcular, 200);
+    }
+    function leerBobinas() {
+      return estado.filas.map((f3, i4) => {
+        const s3 = bobinas.find((b3) => b3.id === f3.spool.value) || null;
+        const nueva2 = muestraBobina(s3);
+        f3.muestra.replaceWith(nueva2);
+        f3.muestra = nueva2;
+        const totalCg = leerG3(f3.total.value);
+        const piezaCg = leerG3(f3.pieza.value);
+        try {
+          f3.resto.style.color = "";
+          f3.resto.textContent = totalCg ? formatGrams(desdeSlicer({ totalCg, piezaCg: piezaCg ?? 0 }).soporteCg) : "\u2014";
+        } catch (e2) {
+          f3.resto.textContent = e2.message;
+          f3.resto.style.color = "var(--error)";
+        }
+        if (totalCg == null) throw new Error(`Bobina ${i4 + 1}: carg\xE1 el Total que muestra el slicer.`);
+        return { totalCg, piezaCg: piezaCg ?? 0, spool: s3 };
+      });
+    }
+    async function calcular() {
+      const mio = ++turno;
+      const caja = (et3, va, id) => h("div", null, h("div", { class: "chico", style: "color:#FFB37A" }, et3), h("div", { class: "num-grande", style: "font-size:1.05rem;white-space:nowrap", id }, va));
+      try {
+        const filas = leerBobinas();
+        const prom = filas.every((f3) => f3.spool) ? null : await app.presupuestos.referenciaPorTexto(material.value, "");
+        const materialRef = costoPonderado(filas.map((f3) => f3.spool ? { costoCentavos: f3.spool.costoCentavos, pesoInicialCg: f3.spool.pesoInicialCg, gramosCg: f3.totalCg } : { costoCentavos: prom?.costoCentavos ?? null, pesoInicialCg: prom?.pesoCg ?? 0, gramosCg: f3.totalCg }));
+        const m4 = maquinas2.find((x3) => x3.id === selMaq.value) || null;
+        const entrada = entradaCalculadora({
+          cantidad: Number(cantidad.value),
+          piezasPorPlaca: Number(piezas.value),
+          minImpresionPlaca: tiempo.value === "" ? NaN : Number(tiempo.value),
+          minPreparacion: Number(prep.value) || 0,
+          minManualUnidad: Number(manual.value) || 0,
+          materialTipo: material.value,
+          bobinas: filas,
+          maquina: m4 ? { id: m4.id, potenciaW: m4.potenciaW ?? null, usoHoraCentavos: m4.costoHora?.origen === "sin_datos" ? null : m4.costoHora?.centavos ?? null } : null,
+          lineas: estado.lineas,
+          materialRef
+        });
+        const v3 = valorMetodo.value.trim() === "" ? null : Number(valorMetodo.value.replace(",", "."));
+        const precio = {
+          metodo: estado.metodo,
+          margenPct: estado.metodo === "margen" ? v3 ?? settings.precios.margenObjetivoPct : settings.precios.margenObjetivoPct,
+          recargoPct: estado.metodo === "recargo" ? v3 ?? settings.precios.recargoPct : settings.precios.recargoPct,
+          manualCentavos: null,
+          ajusteCentavos: 0
+        };
+        const r2 = await app.presupuestos.previsualizarItem({ descripcion: "Calculadora", productId: null, entrada, precio });
+        if (mio !== turno) return;
+        const c4 = r2.costo;
+        const l3 = r2.linea;
+        const d2 = c4.desglose;
+        const n3 = entrada.cantidad;
+        infoPlacas.textContent = `${c4.placas} placa${c4.placas === 1 ? "" : "s"} \xB7 ${formatGrams(c4.gramosTotalesCg)} de filamento en total`;
+        poner(
+          resultado,
+          h(
+            "div",
+            { class: "rejilla", style: "grid-template-columns:repeat(3,minmax(0,1fr));gap:8px" },
+            caja("Costo c/u", formatARS(c4.unitarioCentavos), "calc-costo"),
+            caja("Precio c/u", formatARS(l3.precioEfectivoUnitarioCentavos), "calc-precio"),
+            caja(`Total (${n3})`, formatARS(l3.subtotalCentavos), "calc-total")
+          ),
+          h("p", { class: "chico", style: "margin:8px 0 0;color:#E9D9C4" }, `Ganancia ${formatARS(l3.subtotalCentavos - c4.totalCentavos)} \xB7 margen ${pct4(l3.margenEquivalenteBp)} \xB7 recargo ${pct4(l3.recargoEquivalenteBp)}${l3.escala ? " \xB7 con escala por cantidad" : ""}`),
+          materialRef ? null : h("p", { class: "chico", style: "margin:6px 0 0;color:var(--aviso)" }, `Sin costo de material: no hay bobinas de ${material.value || "ese material"} con costo cargado.`)
+        );
+        const p4 = probar.value.trim() ? parseAmountToCents(probar.value) : null;
+        if (p4 == null) {
+          resProbar.textContent = "Escrib\xED un precio por pieza para ver cu\xE1nto gan\xE1s.";
+          resProbar.style.color = "var(--texto-suave)";
+        } else {
+          const gan = p4 - c4.unitarioCentavos;
+          resProbar.textContent = gan >= 0 ? `Gan\xE1s ${formatARS(gan)} por pieza (margen ${pct4(Math.round(gan / p4 * 1e4))}) \xB7 ${formatARS(gan * n3)} en total.` : `Perd\xE9s ${formatARS(-gan)} por pieza: queda por debajo del costo.`;
+          resProbar.style.color = gan >= 0 ? "var(--ok)" : "var(--error)";
+        }
+        const fila2 = (et3, va) => va ? h("div", { class: "entre chico" }, h("span", { class: "suave" }, et3), h("span", null, formatARS(va))) : null;
+        poner(desglose, h(
+          "div",
+          { style: "display:flex;flex-direction:column;gap:6px" },
+          h("div", { class: "chico suave" }, `Para ${n3} pieza${n3 === 1 ? "" : "s"} \xB7 ${c4.placas} placa${c4.placas === 1 ? "" : "s"}`),
+          fila2("Filamento de la pieza", d2.filamento),
+          fila2("Torre y descargado", d2.soportes),
+          fila2("Merma", d2.merma),
+          fila2("Electricidad", d2.electricidad),
+          fila2("Uso de la m\xE1quina", d2.usoMaquina),
+          fila2("Mano de obra", d2.manoObra),
+          fila2("Preparaci\xF3n", d2.preparacion),
+          fila2("Insumos", d2.insumos),
+          fila2("Postprocesado y otros", d2.postprocesado),
+          fila2("Indirectos", d2.indirectos),
+          fila2("Provisi\xF3n por fallas", d2.fallas),
+          h("div", { class: "entre", style: "border-top:1px solid var(--borde);padding-top:6px" }, h("b", null, "Costo total"), h("b", null, formatARS(c4.totalCentavos))),
+          c4.avisos.length ? h("ul", { class: "lista-avisos chico" }, c4.avisos.map((a3) => h("li", null, a3))) : null
+        ));
+        poner(errores, null);
+      } catch (e2) {
+        if (mio !== turno) return;
+        poner(resultado, h("p", { class: "chico", style: "margin:0;color:#E9D9C4" }, "Complet\xE1 cantidad, piezas por placa, tiempo y el Total de cada bobina para ver el costo."));
+        poner(errores, h("p", { class: "chico suave" }, e2.message));
+        poner(desglose, null);
+        infoPlacas.textContent = "";
+      }
+    }
+    const seccion = (titulo, ...hijos) => h("section", { style: "margin-bottom:18px" }, h("h2", { class: "titulo-seccion" }, titulo), ...hijos);
+    poner(
+      cont,
+      h(
+        "div",
+        { class: "entre", style: "margin-bottom:10px" },
+        h("p", { class: "chico suave", style: "margin:0" }, "Para orientarte: no se guarda nada."),
+        h("button", { type: "button", id: "calc-limpiar", onclick: () => calculadora(app, cont) }, "Limpiar")
+      ),
+      resultado,
+      seccion("Partir de un producto (opcional)", selProd),
+      seccion(
+        "1 \xB7 Cantidad y placa",
+        h("div", { class: "rejilla", style: "grid-template-columns:repeat(2,minmax(0,1fr));gap:10px" }, campo("calc-cantidad", "Cantidad", cantidad), campo("calc-ppp", "Piezas por placa", piezas)),
+        h("div", { style: "margin-top:10px" }, campo("calc-min", "Tiempo de impresi\xF3n por placa", tiempo, "Ej.: 130 min o 2:10.")),
+        infoPlacas
+      ),
+      seccion(
+        "2 \xB7 Filamento por placa (copi\xE1 del slicer)",
+        campo("calc-material", "Material", material),
+        h("datalist", { id: "calc-materiales" }, TIPOS_MATERIAL.map((t3) => h("option", { value: t3 }))),
+        h("div", { class: "chico suave", style: "margin:10px 0 6px" }, "\xBFCu\xE1ntas bobinas usa?"),
+        segBobinas,
+        contFilas
+      ),
+      seccion(
+        "3 \xB7 M\xE1quina, mano de obra y extras",
+        campo("calc-maquina", "Impresora", selMaq),
+        h("div", { class: "rejilla", style: "margin-top:10px;gap:10px" }, campo("calc-prep", "Preparaci\xF3n (por trabajo)", prep), campo("calc-manual", "Trabajo manual (por pieza)", manual)),
+        h("div", { style: "margin-top:10px" }, contExtras)
+      ),
+      seccion("4 \xB7 Precio", segMetodo, h("div", { class: "rejilla", style: "gap:10px" }, h("div", { class: "campo" }, etMetodo, valorMetodo, h("span", { class: "ayuda" }, "Vac\xEDo = el de Configuraci\xF3n.")), campo("calc-probar", "Probar un precio por pieza ($)", probar)), resProbar),
+      h("details", { class: "detalle", style: "margin-bottom:16px" }, h("summary", null, "Ver desglose del costo"), desglose),
+      errores
+    );
+    pintarMetodo();
+    pintarExtras();
+    ponerBobinas(1);
+    programar();
+  }
+
   // src/repositories/local/memoryStore.js
   init_errors();
   var MemoryStore = class {
@@ -49215,10 +49556,10 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
           await pedidos2.cambiarEstado(s3.pedido, "en_produccion", {}, clave());
           await trabajos2.iniciar(s3.trabajo, s3.maquina);
           const placas = Math.ceil(cantidad / PIEZAS_PLACA);
-          const gramos4 = placas * GRAMOS_PLACA + PURGA_G;
-          await trabajos2.cerrar(s3.trabajo, { resultado: "ok", piezasBuenas: cantidad, minutosReales: placas * MIN_PLACA, minutosManuales: cantidad * 2, consumos: [{ spoolId: s3.bobina, gramosCg: G2(gramos4) }] }, clave());
+          const gramos5 = placas * GRAMOS_PLACA + PURGA_G;
+          await trabajos2.cerrar(s3.trabajo, { resultado: "ok", piezasBuenas: cantidad, minutosReales: placas * MIN_PLACA, minutosManuales: cantidad * 2, consumos: [{ spoolId: s3.bobina, gramosCg: G2(gramos5) }] }, clave());
           const costo = await trabajos2.costoReal(s3.trabajo);
-          return { notas: [`${placas} placas impresas: ${cantidad} llaveros buenos, ${gramos4} g de filamento y ${cantidad} argollas.`, `Costo real del trabajo: ${formatARS(costo.totalCentavos)}.`] };
+          return { notas: [`${placas} placas impresas: ${cantidad} llaveros buenos, ${gramos5} g de filamento y ${cantidad} argollas.`, `Costo real del trabajo: ${formatARS(costo.totalCentavos)}.`] };
         }
       },
       {
@@ -49379,6 +49720,7 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
     { id: "mas", titulo: "M\xE1s", pagina: mas, grupo: null, inferior: { icono: "menu", texto: "M\xE1s" } },
     { id: "productos", titulo: "Productos", pagina: productos, grupo: "Gesti\xF3n", padre: "mas" },
     { id: "trabajos", titulo: "Trabajos", pagina: trabajos, grupo: "Gesti\xF3n", padre: "mas" },
+    { id: "calculadora", titulo: "Calculadora", pagina: calculadora, grupo: "Gesti\xF3n", padre: "mas" },
     { id: "maquinas", titulo: "M\xE1quinas", pagina: maquinas, grupo: "Gesti\xF3n", padre: "mas" },
     { id: "estadisticas", titulo: "Estad\xEDsticas", pagina: estadisticas, grupo: "Gesti\xF3n", padre: "mas" },
     { id: "catalogo", titulo: "Cat\xE1logo PDF", pagina: catalogo, grupo: "Gesti\xF3n", padre: "mas" },

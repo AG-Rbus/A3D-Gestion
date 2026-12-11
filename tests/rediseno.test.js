@@ -202,3 +202,38 @@ test('el trabajo trae el pedido, el cliente y un nombre editable en cualquier es
   await trabajos.renombrar(j.id, '');
   assert.equal((await trabajos.listar()).find((x) => x.id === j.id).nombre, '', 'vacío vuelve al nombre automático');
 });
+
+// ---------- Calculadora ----------
+import { costoPonderado, entradaCalculadora } from '../src/domain/calculadora.js';
+import { QuoteService } from '../src/services/quoteService.js';
+
+test('costoPonderado: costo por kg de varias bobinas según los gramos de cada una', () => {
+  // 30 g a $31.200/kg + 10 g a $42.900/kg → (936 + 429) / 40 g = $34,125/g → $34.125/kg
+  assert.deepEqual(costoPonderado([{ costoCentavos: 3120000, pesoInicialCg: 100000, gramosCg: 3000 }, { costoCentavos: 4290000, pesoInicialCg: 100000, gramosCg: 1000 }]), { costoCentavos: 3412500, pesoCg: 100000 });
+  assert.equal(costoPonderado([{ costoCentavos: null, pesoInicialCg: 100000, gramosCg: 10 }]), null);
+  assert.equal(costoPonderado([]), null);
+});
+
+test('entradaCalculadora suma pieza y torre de cada bobina por placa y arma la entrada del presupuesto', () => {
+  const e = entradaCalculadora({ cantidad: 24, piezasPorPlaca: 12, minImpresionPlaca: 130, minPreparacion: 5, minManualUnidad: 1, materialTipo: 'PLA',
+    bobinas: [{ totalCg: 3860, piezaCg: 3120 }, { totalCg: 1420, piezaCg: 980 }], maquina: { potenciaW: 1100, usoHoraCentavos: 45000, id: 'm1' }, lineas: [], materialRef: { costoCentavos: 3120000, pesoCg: 100000 } });
+  assert.equal(e.gramosPlacaCg, 4100); assert.equal(e.gramosSoporteCg, 1180);
+  assert.equal(e.cantidad, 24); assert.equal(e.piezasPorPlaca, 12); assert.equal(e.potenciaW, 1100); assert.equal(e.usoMaquinaHoraCentavos, 45000); assert.equal(e.machineId, 'm1');
+  assert.throws(() => entradaCalculadora({ cantidad: 0, piezasPorPlaca: 1, minImpresionPlaca: 10, bobinas: [{ totalCg: 100, piezaCg: 100 }] }), /cantidad/i);
+  assert.throws(() => entradaCalculadora({ cantidad: 1, piezasPorPlaca: 1, minImpresionPlaca: 10, bobinas: [{ totalCg: 100, piezaCg: 120 }] }), /Pieza no puede ser mayor/);
+});
+
+test('la calculadora da el mismo costo y precio que un presupuesto con los mismos datos', async () => {
+  const store = await nuevoStore();
+  const settings = new SettingsService(store, ctxA);
+  const q = new QuoteService(store, ctxA, settings);
+  const entrada = entradaCalculadora({ cantidad: 10, piezasPorPlaca: 5, minImpresionPlaca: 60, minPreparacion: 10, minManualUnidad: 2, materialTipo: 'PLA',
+    bobinas: [{ totalCg: 2000, piezaCg: 1500 }], maquina: null, lineas: [], materialRef: { costoCentavos: 2500000, pesoCg: 100000 } });
+  const precio = { metodo: 'recargo', margenPct: null, recargoPct: 100, manualCentavos: null, ajusteCentavos: 0 };
+  const calc = await q.previsualizarItem({ descripcion: 'Calculadora', productId: null, entrada, precio });
+  const pres = await q.crear({ clienteNombre: 'X' }, 'q1');
+  const it = await q.agregarItem(pres.id, { descripcion: 'X', productId: null, entrada, precio });
+  assert.equal(calc.costo.unitarioCentavos, it.calculado.costo.unitarioCentavos);
+  assert.equal(calc.linea.precioEfectivoUnitarioCentavos, it.calculado.linea.precioEfectivoUnitarioCentavos);
+  assert.equal(calc.linea.precioEfectivoUnitarioCentavos >= calc.costo.unitarioCentavos * 2 - 100, true, 'recargo 100 % ≈ doble del costo');
+});

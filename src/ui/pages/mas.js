@@ -14,7 +14,9 @@ export default async function mas(app, cont) {
       caja('#/productos', 'producto', 'Productos'),
       caja('#/trabajos', 'trabajo', 'Trabajos', fallas ? h('span', { class: 'chico', style: 'color:var(--error)' }, ` · ${fallas} con falla`) : null),
       caja('#/maquinas', 'maquina', 'Máquinas'),
-      caja('#/estadisticas', 'estadisticas', 'Estadísticas')),
+      caja('#/estadisticas', 'estadisticas', 'Estadísticas'),
+      h('a', { href: '#/calculadora', id: 'mas-calculadora', style: 'grid-column:1/-1;flex-direction:row;align-items:center;min-height:0' }, icono('calculadora', { tam: 26 }),
+        h('span', null, 'Calculadora', h('span', { class: 'chico suave', style: 'display:block;font-weight:400' }, 'Costo y precio de una impresión, sin registrar nada.')))),
     h('nav', { class: 'lista-enlaces', 'aria-label': 'Más opciones' },
       ...[['#/catalogo', 'Catálogo PDF'], ['#/clientes', 'Clientes'], ['#/pedidos', 'Lista de pedidos'], ['#/configuracion', 'Configuración'], ['#/importexport', 'Respaldos e importar'], ['#/simulador', 'Simular una venta']]
         .map(([href, t]) => h('a', { href }, t, h('span', { class: 'suave', 'aria-hidden': 'true' }, '›')))),

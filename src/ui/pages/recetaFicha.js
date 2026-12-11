@@ -3,9 +3,9 @@
 
 import { h, poner, toast, mensajeDeError } from '../dom.js';
 import { dialogoForm } from '../componentes/dialogo.js';
-import { campoInsumo } from '../componentes/lineaInsumo.js';
+import { listaExtras } from '../componentes/extras.js';
 import { campoDuracion } from '../componentes/duracion.js';
-import { formatARS, formatGrams, parseGramsToCg, parseAmountToCents } from '../../domain/money.js';
+import { formatARS, formatGrams, parseGramsToCg } from '../../domain/money.js';
 import { versionDesdeFicha, fichaDesdeVersion } from '../../domain/recipeRules.js';
 import { TIPOS_MATERIAL as TIPOS_MATERIAL_RECETA } from '../../domain/inventoryRules.js';
 import { desdeSlicer } from '../../domain/slicerRules.js';
@@ -78,25 +78,7 @@ export async function pestanaReceta(app, cont, producto, { recetaId = null, refr
 
   // ---- 3 · Extras (insumos y otros costos) ----
   const contLineas = h('div', { id: 'rf-lineas' });
-  function pintarLineas() {
-    poner(contLineas, h('div', { class: 'lista-enlaces' },
-      estado.lineas.map((l, i) => h('div', { class: 'entre', style: 'padding:12px 14px;border-bottom:1px solid var(--borde)' },
-        h('div', null, h('div', { style: 'font-weight:600' }, l.descripcion), h('div', { class: 'chico suave' }, `${String(l.cantidadMilli / 1000).replace('.', ',')} ${l.unidad || 'u'} ${l.aplicaA === 'pieza' ? 'por pieza' : 'por trabajo'}${l.supplyId ? ' · descuenta del inventario' : ''}`)),
-        h('div', { class: 'fila' }, h('span', null, formatARS(Math.round(l.costoUnitarioCentavos * l.cantidadMilli / 1000))),
-          ro ? null : h('button', { type: 'button', 'aria-label': `Quitar ${l.descripcion}`, onclick: () => { estado.lineas.splice(i, 1); pintarLineas(); programar(); } }, '✕')))),
-      ro ? null : h('button', { type: 'button', id: 'rf-agregar-extra', style: 'color:var(--primario);font-weight:600;justify-content:flex-start', onclick: agregarExtra }, '+ Insumo o costo (imán, argolla, pintura, caja…)')));
-  }
-  async function agregarExtra() {
-    const v = await dialogoForm({ titulo: 'Agregar insumo o costo', textoOk: 'Agregar', campos: [
-      campoInsumo(insumos, ''),
-      { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', valor: 'insumo', opciones: [['insumo', 'Insumo'], ['postprocesado', 'Postprocesado'], ['otro', 'Otro costo']] },
-      { nombre: 'descripcion', etiqueta: 'Descripción', obligatorio: true }, { nombre: 'cantidad', etiqueta: 'Cantidad', valor: '1', inputmode: 'decimal', obligatorio: true }, { nombre: 'unidad', etiqueta: 'Unidad', valor: 'u' },
-      { nombre: 'costo', etiqueta: 'Costo por unidad ($)', inputmode: 'decimal', obligatorio: true }, { nombre: 'aplicaA', etiqueta: 'Se aplica', tipo: 'select', valor: 'pieza', opciones: [['pieza', 'Por cada pieza'], ['trabajo', 'Una vez por trabajo']] }],
-      validar: (x) => { try { const n = Number(String(x.cantidad).replace(',', '.')); if (!(n > 0)) return ['La cantidad debe ser mayor que cero.']; parseAmountToCents(x.costo); return []; } catch (e) { return [e.message]; } } });
-    if (!v) return;
-    estado.lineas.push({ tipo: v.tipo, descripcion: v.descripcion.trim(), supplyId: v.supplyId || null, cantidadMilli: Math.round(Number(String(v.cantidad).replace(',', '.')) * 1000), unidad: v.unidad || 'u', costoUnitarioCentavos: parseAmountToCents(v.costo), aplicaA: v.aplicaA });
-    pintarLineas(); programar();
-  }
+  const pintarLineas = () => listaExtras(contLineas, estado.lineas, { insumos, ro, idAgregar: 'rf-agregar-extra', alCambiar: programar });
 
   // ---- Costo en vivo ----
   const cifras = h('div', { class: 'cifras', id: 'rf-cifras', 'aria-live': 'polite', style: 'margin-bottom:14px' });
