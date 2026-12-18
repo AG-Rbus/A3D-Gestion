@@ -24957,19 +24957,40 @@
   ];
   var ETIQUETA_DEFECTO = Object.fromEntries(DEFECTOS);
   var CAMPOS_AJUSTE = ["piezasPorPlaca", "gramosPlacaCg", "gramosSoporteCg", "minImpresionPlaca"];
-  function ajustesDeEntrada(entrada) {
+  function ajustesDeEntrada(entrada, spools = []) {
     if (!entrada || !(entrada.piezasPorPlaca > 0) || !(entrada.gramosPlacaCg > 0) || !(entrada.minImpresionPlaca > 0)) return null;
     const aj = Object.fromEntries(CAMPOS_AJUSTE.map((k2) => [k2, entrada[k2] ?? 0]));
-    if (Array.isArray(entrada.coloresDef) && entrada.coloresDef.length) aj.coloresDef = entrada.coloresDef.map((c4) => ({ gramosCg: c4.gramosCg || 0, soporteCg: c4.soporteCg || 0 }));
+    const def = Array.isArray(entrada.coloresDef) && entrada.coloresDef.length ? entrada.coloresDef : null;
+    if (def) aj.coloresDef = def.map((c4) => ({ gramosCg: c4.gramosCg || 0, soporteCg: c4.soporteCg || 0 }));
+    const ids = def ? def.map((c4) => c4.spoolId || null) : [entrada.spoolId || null];
+    const bob = ids.map((id) => id && spools.find((s3) => s3.id === id) || null);
+    if (ids.some(Boolean)) aj.spoolIds = ids;
+    if (!def && (entrada.spoolId || String(entrada.color ?? "").trim())) aj.coloresDef = [{ gramosCg: entrada.gramosPlacaCg || 0, soporteCg: entrada.gramosSoporteCg || 0 }];
+    const texto2 = (x3) => String(x3 ?? "").trim();
+    const colores = bob.map((b3, i4) => texto2(b3?.color) || (i4 === 0 && !def ? texto2(entrada.color) : ""));
+    if (colores.some(Boolean)) aj.colores = colores;
+    const material = texto2(entrada.materialTipo) || texto2(bob.find(Boolean)?.material);
+    if (material) aj.materialTipo = material;
     return aj;
   }
   function versionEfectiva(version, ajustes) {
     if (!version || !ajustes) return version;
     const ef = { ...version, ...Object.fromEntries(CAMPOS_AJUSTE.filter((k2) => ajustes[k2] != null).map((k2) => [k2, ajustes[k2]])) };
+    if (ajustes.materialTipo) ef.materialTipo = ajustes.materialTipo;
     const nombres = Array.isArray(ajustes.colores) ? ajustes.colores.map((c4) => String(c4 ?? "").trim()) : null;
     if (nombres && version.tipoImpresion !== "multicolor" && nombres[0]) ef.color = nombres[0];
     const def = Array.isArray(ajustes.coloresDef) && ajustes.coloresDef.length ? ajustes.coloresDef : null;
-    if (def && (def.length > 1 || version.tipoImpresion === "multicolor")) {
+    if (def?.length === 1) {
+      return {
+        ...ef,
+        tipoImpresion: "unico",
+        colores: [],
+        color: nombres?.[0] || (version.tipoImpresion === "multicolor" ? coloresDeVersion(version)[0]?.color || "" : version.color),
+        gramosPlacaCg: def[0].gramosCg || ef.gramosPlacaCg,
+        gramosSoporteCg: def[0].soporteCg ?? ef.gramosSoporteCg
+      };
+    }
+    if (def && def.length > 1) {
       const base = coloresDeVersion(version);
       ef.tipoImpresion = "multicolor";
       ef.colores = def.map((c4, i4) => ({ color: nombres?.[i4] || base[i4]?.color || "", gramosCg: c4.gramosCg || 0, soporteCg: c4.soporteCg || 0 }));
@@ -26809,7 +26830,7 @@
      * Receta con la que se fabrica un ítem del pedido: la versión que se cotizó (con los parámetros del presupuesto) y, si el ítem
      * no vino de un presupuesto con receta, la versión vigente del producto. Devuelve { version (efectiva), versionId, ajustes }.
      */
-    #recetaDeItem(it2, { recetas: recetas2, versiones, quoteItems }) {
+    #recetaDeItem(it2, { recetas: recetas2, versiones, quoteItems, spools = [] }) {
       const vigente = () => {
         const r2 = recetas2.find((x3) => !x3.deletedAt && x3.estado !== "descontinuada" && x3.productId === it2.productId && (x3.variantId || null) === (it2.variantId || null) && x3.versionVigenteId) || recetas2.find((x3) => !x3.deletedAt && x3.estado !== "descontinuada" && x3.productId === it2.productId && x3.versionVigenteId);
         return r2 ? versiones.find((v3) => v3.id === r2.versionVigenteId && !v3.deletedAt) : null;
@@ -26819,7 +26840,7 @@
       const rc = cotizada ? recetas2.find((r2) => r2.id === cotizada.recipeId && !r2.deletedAt && r2.estado !== "descontinuada") : null;
       const base = rc ? cotizada : vigente();
       if (!base) return { version: null, versionId: null, ajustes: null };
-      const ajustes = qi ? ajustesDeEntrada(qi.entrada) : null;
+      const ajustes = qi ? ajustesDeEntrada(qi.entrada, spools) : null;
       return { version: versionEfectiva(base, ajustes), versionId: base.id, ajustes };
     }
     /**
@@ -26896,8 +26917,8 @@
       if (!it2.productId) throw new ValidationError("Este \xEDtem no tiene producto asociado: no hay receta para fabricarlo.");
       const o3 = await this.store.get("orders", it2.orderId);
       if (["borrador", "presupuestado", "entregado", "cancelado"].includes(o3.estado)) throw new ValidationError("Confirm\xE1 el pedido antes de planificar la producci\xF3n.");
-      const [recetas2, res, jobs, versiones, quoteItems] = await Promise.all(["recipes", "reservations", "productionJobs", "recipeVersions", "quoteItems"].map((c4) => this.store.getAll(c4)));
-      const rv = this.#recetaDeItem(it2, { recetas: recetas2, versiones, quoteItems });
+      const [recetas2, res, jobs, versiones, quoteItems, spools] = await Promise.all(["recipes", "reservations", "productionJobs", "recipeVersions", "quoteItems", "spools"].map((c4) => this.store.getAll(c4)));
+      const rv = this.#recetaDeItem(it2, { recetas: recetas2, versiones, quoteItems, spools });
       if (!rv.versionId) throw new ValidationError("El producto no tiene una receta con versi\xF3n vigente.");
       const reservado = res.filter((x3) => x3.orderItemId === it2.id && x3.estado === "activa").reduce((a3, x3) => a3 + x3.cantidad, 0);
       const enCurso = jobs.filter((j2) => j2.orderItemId === it2.id && ["planificado", "en_curso"].includes(j2.estado)).reduce((a3, j2) => a3 + j2.piezasPrevistas, 0);
@@ -26949,8 +26970,8 @@
      * inventario ya tiene dueño antes de aceptar otro trabajo.
      */
     async demandaPendiente() {
-      const [os, items, recetas2, versiones, lineas, res, jobs, quoteItems] = await Promise.all(
-        ["orders", "orderItems", "recipes", "recipeVersions", "recipeLines", "reservations", "productionJobs", "quoteItems"].map((c4) => this.store.getAll(c4))
+      const [os, items, recetas2, versiones, lineas, res, jobs, quoteItems, spools] = await Promise.all(
+        ["orders", "orderItems", "recipes", "recipeVersions", "recipeLines", "reservations", "productionJobs", "quoteItems", "spools"].map((c4) => this.store.getAll(c4))
       );
       const t3 = (x3) => String(x3 ?? "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
       const filamento = {};
@@ -26974,7 +26995,7 @@
         const enTrabajo = jobs.filter((j2) => j2.orderItemId === it2.id && !j2.deletedAt && ["planificado", "en_curso"].includes(j2.estado)).reduce((a3, j2) => a3 + j2.piezasPrevistas, 0);
         const faltan = it2.cantidad - (it2.cantidadEntregada || 0) - reservado - enTrabajo;
         if (faltan <= 0) continue;
-        const rv = this.#recetaDeItem(it2, { recetas: recetas2, versiones, quoteItems });
+        const rv = this.#recetaDeItem(it2, { recetas: recetas2, versiones, quoteItems, spools });
         for (const p4 of this.#lineasPendientes(it2, rv, faltan, { jobs, quoteItems })) sumar(rv.versionId && versiones.find((v3) => v3.id === rv.versionId), p4.unidades, p4.ajustes);
       }
       return { filamento, insumos: insumos2 };
@@ -26999,7 +27020,7 @@
         const enCurso = jobs.filter((j2) => j2.orderItemId === it2.id && !j2.deletedAt && ["planificado", "en_curso"].includes(j2.estado)).reduce((a3, j2) => a3 + j2.piezasPrevistas, 0);
         const faltan = it2.cantidad - (it2.cantidadEntregada || 0) - reservado - enCurso;
         if (faltan <= 0) continue;
-        const rv = this.#recetaDeItem(it2, { recetas: recetas2, versiones, quoteItems });
+        const rv = this.#recetaDeItem(it2, { recetas: recetas2, versiones, quoteItems, spools: bobinas });
         if (!rv.version) {
           sinReceta.push({ descripcion: it2.descripcion, faltan });
           continue;
@@ -28203,7 +28224,8 @@
           let porColor;
           if (ver && ver.tipoImpresion === "multicolor" || en.coloresDef?.length > 1) {
             const baseVer = ver || { tipoImpresion: "unico", materialTipo: en.materialTipo, color: en.color || "", piezasPorPlaca: en.piezasPorPlaca, gramosPlacaCg: en.gramosPlacaCg, gramosSoporteCg: en.gramosSoporteCg, minImpresionPlaca: en.minImpresionPlaca };
-            const vef = versionEfectiva(baseVer, { ...ajustesDeEntrada(en) || {}, colores: parte.colores });
+            const aj = ajustesDeEntrada(en, spools) || {};
+            const vef = versionEfectiva(baseVer, { ...aj, colores: parte.colores || aj.colores });
             porColor = coloresDeVersion(vef).map((c4) => ({ color: c4.color, cg: placas * c4.totalCg }));
           } else {
             let total = placas * ((en.gramosPlacaCg || 0) + (en.gramosSoporteCg || 0));
@@ -47084,18 +47106,33 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
       }
       pintarToggle();
     });
+    const avisoMantener = h("p", { class: "aviso-linea chico", id: "it-aviso-mantener", hidden: true, style: "margin:10px 0 0" });
+    const tieneDatos = () => Number(campos.gramos.value.trim().replace(/\./g, "").replace(",", ".")) > 0 || !!selBob.value || bobSel.some(Boolean);
     selProd.addEventListener("change", () => {
       const p4 = productos2.find((x3) => x3.id === selProd.value);
       if (p4 && !campos.descripcion.value.trim()) campos.descripcion.value = p4.nombre;
       const rs = recetas2.filter((r2) => r2.producto.id === selProd.value);
-      if (rs.length && editable) {
+      avisoMantener.hidden = true;
+      if (!rs.length || !editable || rs.some((r2) => r2.vigente.id === selReceta.value)) return;
+      if (!tieneDatos()) {
         toggleReceta.checked = true;
         pintarToggle();
-        if (!rs.some((r2) => r2.vigente.id === selReceta.value)) {
+        selReceta.value = rs[0].vigente.id;
+        aplicarReceta();
+        return;
+      }
+      poner(
+        avisoMantener,
+        "Se mantienen la bobina, el color y los gramos que cargaste. ",
+        h("button", { type: "button", id: "it-usar-receta", style: "color:var(--primario);font-weight:600;padding:0;min-height:0", onclick: () => {
+          avisoMantener.hidden = true;
+          toggleReceta.checked = true;
+          pintarToggle();
           selReceta.value = rs[0].vigente.id;
           aplicarReceta();
-        }
-      }
+        } }, "Usar los datos de la receta")
+      );
+      avisoMantener.hidden = false;
     });
     const seccion = (titulo, ...hijos) => h("section", { style: "margin-bottom:18px" }, h("h2", { class: "titulo-seccion" }, titulo), ...hijos);
     const avisoLibre = h("p", { class: "aviso-linea aviso chico", id: "it-aviso-libre", style: "margin:10px 0 0" }, "Sin producto no se va a poder planificar la producci\xF3n de este \xEDtem cuando sea pedido. Eleg\xED el producto si se fabrica.");
@@ -47111,6 +47148,7 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
         "1 \xB7 Pieza",
         h("div", { class: "rejilla" }, campo("producto", "Producto", selProd), campo("descripcion", "Descripci\xF3n (sale en el PDF)", descripcion)),
         avisoLibre,
+        avisoMantener,
         h("label", { class: "item-tarjeta", for: "it-usa-receta", style: "margin-top:10px;cursor:pointer" }, h("div", { class: "cuerpo" }, h("span", { class: "titulo" }, "Partir de una receta"), h("span", { class: "chico suave" }, "Completa gramos y tiempo; pod\xE9s cambiarlos")), toggleReceta),
         cReceta,
         h(
@@ -48748,13 +48786,19 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
     async function cerrar() {
       const bobinas = (await app.inventario.listarBobinas({ incluirDescartadas: false })).filter((s3) => (s3.saldoCache ?? 0) > 0 || s3.estado !== "agotada");
       const t3 = (x3) => String(x3 ?? "").trim().toLowerCase();
-      const porColor = previstoPorColor(versionEfectiva(j2.version, j2.ajustes), j2.piezasPrevistas);
-      const multi = j2.version?.tipoImpresion === "multicolor" && porColor.length > 1;
-      const coincideCon = (s3, c4) => t3(s3.material) === t3(j2.version?.materialTipo) && (!c4 || t3(s3.color) === t3(c4));
+      const ef = versionEfectiva(j2.version, j2.ajustes);
+      const porColor = previstoPorColor(ef, j2.piezasPrevistas);
+      const multi = ef?.tipoImpresion === "multicolor" && porColor.length > 1;
+      const coincideCon = (s3, c4) => t3(s3.material) === t3(ef?.materialTipo) && (!c4 || t3(s3.color) === t3(c4));
       const opciones = [["", "\u2014 ninguna \u2014"], ...[...bobinas].sort((x3, y3) => `${x3.material}${x3.color}${x3.codigo}`.localeCompare(`${y3.material}${y3.color}${y3.codigo}`, "es", { numeric: true })).map((s3) => [s3.id, `${s3.codigo} \xB7 ${s3.marca} ${s3.material} ${s3.color} \xB7 saldo ${formatGrams(s3.saldoCache ?? 0)}`])];
       const gram = (n3) => String(n3 / 100).replace(".", ",");
       const usadas = /* @__PURE__ */ new Set();
-      const sugerida = (c4) => {
+      const sugerida = (c4, k2) => {
+        const elegida = j2.ajustes?.spoolIds?.[k2 - 1] && bobinas.find((x3) => x3.id === j2.ajustes.spoolIds[k2 - 1] && !usadas.has(x3.id));
+        if (elegida) {
+          usadas.add(elegida.id);
+          return elegida.id;
+        }
         const s3 = c4 ? bobinas.find((x3) => !usadas.has(x3.id) && coincideCon(x3, c4) && (x3.saldoCache ?? 0) > 0) : bobinas.find((x3) => !usadas.has(x3.id) && coincideCon(x3, "") && (x3.saldoCache ?? 0) > 0);
         if (s3) usadas.add(s3.id);
         return s3?.id || "";
@@ -48762,10 +48806,10 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
       const filasBobina = [];
       const nSlots = Math.max(MAX_BOBINAS2, multi ? porColor.length : 0);
       for (let k2 = 1; k2 <= nSlots; k2++) {
-        const col = multi ? porColor[k2 - 1] : k2 === 1 ? { gramosPrevistosCg: j2.gramosPrevistosCg, color: versionEfectiva(j2.version, j2.ajustes)?.color || "" } : null;
+        const col = multi ? porColor[k2 - 1] : k2 === 1 ? { gramosPrevistosCg: j2.gramosPrevistosCg, color: ef?.color || "" } : null;
         const etq = multi && col ? `${col.etiqueta}${col.color ? ` (${col.color})` : ""}` : k2 === 1 ? "Bobina 1" : `Bobina ${k2} (opcional)`;
         filasBobina.push(
-          { nombre: `s${k2}`, etiqueta: multi && col ? `${etq}: bobina` : etq, tipo: "select", valor: col ? sugerida(col.color) : "", opciones },
+          { nombre: `s${k2}`, etiqueta: multi && col ? `${etq}: bobina` : etq, tipo: "select", valor: col ? sugerida(col.color, k2) : "", opciones },
           { nombre: `g${k2}`, etiqueta: multi && col ? `${etq}: gramos consumidos (previsto ${formatGrams(col.gramosPrevistosCg)})` : `Gramos consumidos de la bobina ${k2}`, valor: col ? gram(col.gramosPrevistosCg) : "", inputmode: "decimal" }
         );
       }
@@ -48904,11 +48948,11 @@ Colores: ${rep}` : ""}`, cCant - cDesc - 18);
           ro ? null : h("button", { type: "button", id: "trabajo-renombrar", onclick: renombrar, "aria-label": "Cambiar el nombre del trabajo" }, "Cambiar nombre")
         ),
         h("div", { class: "meta" }, j2.producto ? `${j2.producto.code} \xB7 ${j2.producto.nombre} \u2014 ${j2.receta?.nombre} v${j2.version?.numero}` : "Receta eliminada"),
-        j2.version?.tipoImpresion === "multicolor" ? h("div", { class: "meta", id: "trabajo-colores" }, `Multicolor \xB7 previsto por color: ${previstoPorColor(versionEfectiva(j2.version, j2.ajustes), j2.piezasPrevistas).map((c4) => `${c4.etiqueta}${c4.color ? ` (${c4.color})` : ""} ${formatGrams(c4.gramosPrevistosCg)}`).join(" \xB7 ")}`) : null,
+        versionEfectiva(j2.version, j2.ajustes)?.tipoImpresion === "multicolor" ? h("div", { class: "meta", id: "trabajo-colores" }, `Multicolor \xB7 previsto por color: ${previstoPorColor(versionEfectiva(j2.version, j2.ajustes), j2.piezasPrevistas).map((c4) => `${c4.etiqueta}${c4.color ? ` (${c4.color})` : ""} ${formatGrams(c4.gramosPrevistosCg)}`).join(" \xB7 ")}`) : null,
         (() => {
           const ef = versionEfectiva(j2.version, j2.ajustes);
           const cs = ef?.tipoImpresion === "multicolor" ? [] : [ef?.color].filter(Boolean);
-          return cs.length ? h("div", { class: "meta", id: "trabajo-color" }, `Color: ${cs.join(", ")}`) : null;
+          return cs.length ? h("div", { class: "meta", id: "trabajo-color" }, `Filamento: ${[ef?.materialTipo, ...cs].filter(Boolean).join(" ")}`) : null;
         })(),
         h(
           "p",

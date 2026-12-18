@@ -188,15 +188,19 @@ async function ficha(app, cont, id) {
   async function cerrar() {
     const bobinas = (await app.inventario.listarBobinas({ incluirDescartadas: false })).filter((s) => (s.saldoCache ?? 0) > 0 || s.estado !== 'agotada');
     const t = (x) => String(x ?? '').trim().toLowerCase();
-    const porColor = previstoPorColor(versionEfectiva(j.version, j.ajustes), j.piezasPrevistas);
-    const multi = j.version?.tipoImpresion === 'multicolor' && porColor.length > 1;
-    const coincideCon = (s, c) => t(s.material) === t(j.version?.materialTipo) && (!c || t(s.color) === t(c));
+    const ef = versionEfectiva(j.version, j.ajustes);
+    const porColor = previstoPorColor(ef, j.piezasPrevistas);
+    const multi = ef?.tipoImpresion === 'multicolor' && porColor.length > 1;
+    const coincideCon = (s, c) => t(s.material) === t(ef?.materialTipo) && (!c || t(s.color) === t(c));
     const opciones = [['', '— ninguna —'], ...[...bobinas].sort((x, y) => `${x.material}${x.color}${x.codigo}`.localeCompare(`${y.material}${y.color}${y.codigo}`, 'es', { numeric: true }))
       .map((s) => [s.id, `${s.codigo} · ${s.marca} ${s.material} ${s.color} · saldo ${formatGrams(s.saldoCache ?? 0)}`])];
     const gram = (n) => String(n / 100).replace('.', ',');
     // Una bobina sugerida por color (que coincida con material y color sugerido, sin repetir bobina).
     const usadas = new Set();
-    const sugerida = (c) => {
+    const sugerida = (c, k) => {
+      // Primero la bobina que se eligió en el presupuesto, si sigue en uso.
+      const elegida = j.ajustes?.spoolIds?.[k - 1] && bobinas.find((x) => x.id === j.ajustes.spoolIds[k - 1] && !usadas.has(x.id));
+      if (elegida) { usadas.add(elegida.id); return elegida.id; }
       // Con un color definido solo se sugiere una bobina de ese color (nunca otra al azar); sin color, cualquiera del material.
       const s = c ? bobinas.find((x) => !usadas.has(x.id) && coincideCon(x, c) && (x.saldoCache ?? 0) > 0)
         : bobinas.find((x) => !usadas.has(x.id) && coincideCon(x, '') && (x.saldoCache ?? 0) > 0);
@@ -205,10 +209,10 @@ async function ficha(app, cont, id) {
     const filasBobina = [];
     const nSlots = Math.max(MAX_BOBINAS, multi ? porColor.length : 0);
     for (let k = 1; k <= nSlots; k++) {
-      const col = multi ? porColor[k - 1] : (k === 1 ? { gramosPrevistosCg: j.gramosPrevistosCg, color: versionEfectiva(j.version, j.ajustes)?.color || '' } : null);
+      const col = multi ? porColor[k - 1] : (k === 1 ? { gramosPrevistosCg: j.gramosPrevistosCg, color: ef?.color || '' } : null);
       const etq = multi && col ? `${col.etiqueta}${col.color ? ` (${col.color})` : ''}` : (k === 1 ? 'Bobina 1' : `Bobina ${k} (opcional)`);
       filasBobina.push(
-        { nombre: `s${k}`, etiqueta: multi && col ? `${etq}: bobina` : etq, tipo: 'select', valor: col ? sugerida(col.color) : '', opciones },
+        { nombre: `s${k}`, etiqueta: multi && col ? `${etq}: bobina` : etq, tipo: 'select', valor: col ? sugerida(col.color, k) : '', opciones },
         { nombre: `g${k}`, etiqueta: multi && col ? `${etq}: gramos consumidos (previsto ${formatGrams(col.gramosPrevistosCg)})` : `Gramos consumidos de la bobina ${k}`, valor: col ? gram(col.gramosPrevistosCg) : '', inputmode: 'decimal' });
     }
     const campos = [
@@ -288,8 +292,8 @@ async function ficha(app, cont, id) {
         h('h2', { style: 'margin:.2rem 0', id: 'trabajo-titulo' }, tituloTrabajo(j).titulo),
         ro ? null : h('button', { type: 'button', id: 'trabajo-renombrar', onclick: renombrar, 'aria-label': 'Cambiar el nombre del trabajo' }, 'Cambiar nombre')),
       h('div', { class: 'meta' }, j.producto ? `${j.producto.code} · ${j.producto.nombre} — ${j.receta?.nombre} v${j.version?.numero}` : 'Receta eliminada'),
-      j.version?.tipoImpresion === 'multicolor' ? h('div', { class: 'meta', id: 'trabajo-colores' }, `Multicolor · previsto por color: ${previstoPorColor(versionEfectiva(j.version, j.ajustes), j.piezasPrevistas).map((c) => `${c.etiqueta}${c.color ? ` (${c.color})` : ''} ${formatGrams(c.gramosPrevistosCg)}`).join(' · ')}`) : null,
-      (() => { const ef = versionEfectiva(j.version, j.ajustes); const cs = ef?.tipoImpresion === 'multicolor' ? [] : [ef?.color].filter(Boolean); return cs.length ? h('div', { class: 'meta', id: 'trabajo-color' }, `Color: ${cs.join(', ')}`) : null; })(),
+      versionEfectiva(j.version, j.ajustes)?.tipoImpresion === 'multicolor' ? h('div', { class: 'meta', id: 'trabajo-colores' }, `Multicolor · previsto por color: ${previstoPorColor(versionEfectiva(j.version, j.ajustes), j.piezasPrevistas).map((c) => `${c.etiqueta}${c.color ? ` (${c.color})` : ''} ${formatGrams(c.gramosPrevistosCg)}`).join(' · ')}`) : null,
+      (() => { const ef = versionEfectiva(j.version, j.ajustes); const cs = ef?.tipoImpresion === 'multicolor' ? [] : [ef?.color].filter(Boolean); return cs.length ? h('div', { class: 'meta', id: 'trabajo-color' }, `Filamento: ${[ef?.materialTipo, ...cs].filter(Boolean).join(' ')}`) : null; })(),
       h('p', null, h('span', { class: `estado ${CLS_ESTADO[j.estado]}` }, ETQ_ESTADO[j.estado]), ' ', j.resultado ? h('span', { class: `estado ${j.resultado === 'ok' ? 'ok' : 'error'}` }, ETQ_RES[j.resultado]) : null,
         j.reimpresionDeId ? h('span', { class: 'meta' }, ' · reimpresión de otro trabajo') : null),
       h('div', { class: 'acciones' },

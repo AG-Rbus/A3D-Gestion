@@ -650,11 +650,21 @@ async function editorItem(app, cont, quoteId, itemId) {
   const cReceta = campo('receta', 'Receta', selReceta);
   const pintarToggle = () => { cReceta.hidden = !toggleReceta.checked; };
   toggleReceta.addEventListener('change', () => { if (!toggleReceta.checked) { selReceta.value = ''; est.recipeVersionId = null; programar(); } pintarToggle(); });
+  // Elegir el producto de un ítem que ya tiene filamento cargado no toca nada: bobina, color y gramos son los del presupuesto.
+  // Solo un ítem vacío se completa solo con la receta; si no, se ofrece traerla a mano.
+  const avisoMantener = h('p', { class: 'aviso-linea chico', id: 'it-aviso-mantener', hidden: true, style: 'margin:10px 0 0' });
+  const tieneDatos = () => Number(campos.gramos.value.trim().replace(/\./g, '').replace(',', '.')) > 0 || !!selBob.value || bobSel.some(Boolean);
   selProd.addEventListener('change', () => {
     const p = productos.find((x) => x.id === selProd.value);
     if (p && !campos.descripcion.value.trim()) campos.descripcion.value = p.nombre;
     const rs = recetas.filter((r) => r.producto.id === selProd.value);
-    if (rs.length && editable) { toggleReceta.checked = true; pintarToggle(); if (!rs.some((r) => r.vigente.id === selReceta.value)) { selReceta.value = rs[0].vigente.id; aplicarReceta(); } }
+    avisoMantener.hidden = true;
+    if (!rs.length || !editable || rs.some((r) => r.vigente.id === selReceta.value)) return;
+    if (!tieneDatos()) { toggleReceta.checked = true; pintarToggle(); selReceta.value = rs[0].vigente.id; aplicarReceta(); return; }
+    poner(avisoMantener, 'Se mantienen la bobina, el color y los gramos que cargaste. ',
+      h('button', { type: 'button', id: 'it-usar-receta', style: 'color:var(--primario);font-weight:600;padding:0;min-height:0', onclick: () => {
+        avisoMantener.hidden = true; toggleReceta.checked = true; pintarToggle(); selReceta.value = rs[0].vigente.id; aplicarReceta(); } }, 'Usar los datos de la receta'));
+    avisoMantener.hidden = false;
   });
   const seccion = (titulo, ...hijos) => h('section', { style: 'margin-bottom:18px' }, h('h2', { class: 'titulo-seccion' }, titulo), ...hijos);
   // Sin producto el pedido no sabe con qué receta fabricarlo: se avisa antes de guardar.
@@ -664,7 +674,7 @@ async function editorItem(app, cont, quoteId, itemId) {
   poner(cont, h('form', { onsubmit: guardar, novalidate: true },
     h('div', { class: 'entre', style: 'margin-bottom:12px' }, h('h2', { style: 'margin:0' }, item ? 'Editar ítem' : 'Agregar ítem'), h('span', { class: 'chico suave' }, q.numero)),
     seccion('1 · Pieza',
-      h('div', { class: 'rejilla' }, campo('producto', 'Producto', selProd), campo('descripcion', 'Descripción (sale en el PDF)', descripcion)), avisoLibre,
+      h('div', { class: 'rejilla' }, campo('producto', 'Producto', selProd), campo('descripcion', 'Descripción (sale en el PDF)', descripcion)), avisoLibre, avisoMantener,
       h('label', { class: 'item-tarjeta', for: 'it-usa-receta', style: 'margin-top:10px;cursor:pointer' }, h('div', { class: 'cuerpo' }, h('span', { class: 'titulo' }, 'Partir de una receta'), h('span', { class: 'chico suave' }, 'Completa gramos y tiempo; podés cambiarlos')), toggleReceta),
       cReceta,
       h('div', { class: 'rejilla', style: 'grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px' },

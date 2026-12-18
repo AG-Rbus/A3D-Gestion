@@ -594,6 +594,56 @@ test('asociarProducto: un ítem libre (sin producto) de un pedido desde presupue
   assert.deepEqual(await e.errores(), []);
 });
 
+test('asociar producto a un ítem libre: el trabajo usa la bobina, el color y los gramos del presupuesto, no los de la receta', async () => {
+  const e = await entorno();
+  const { versionEfectiva } = await import('../src/domain/jobRules.js');
+  const blanca = (await e.inv.crearBobina({ marca: 'B', material: 'PETG', color: 'Blanco', pesoInicialCg: 100000, costoCentavos: 3000000 }, e.clave())).spool;
+  const q = await e.presup.crear({ customerId: e.cliente.id }, e.clave());
+  // Receta: PLA Rojo 100 g por placa, 1 pieza. Presupuesto: PETG Blanco (bobina elegida), 4 por placa, 52 g + 6 g de torre.
+  const entrada = { cantidad: 8, piezasPorPlaca: 4, gramosPlacaCg: 5200, gramosSoporteCg: 600, mermaPct: 0, minImpresionPlaca: 90, minPreparacion: 0, minManualUnidad: 0,
+    materialTipo: 'PETG', color: 'Blanco', spoolId: blanca.id, machineId: null, lineas: [], indirectos: [] };
+  await e.presup.agregarItem(q.id, { descripcion: 'Soporte blanco', productId: null, recipeVersionId: null, entrada, precio: { metodo: 'manual', manualCentavos: 90000 } });
+  await e.presup.emitir(q.id, { confirmaBajoCosto: true }, e.clave());
+  const ped = await e.pedidos.crearDesdePresupuesto(q.id, { cliente: { id: e.cliente.id } }, e.clave());
+  await e.pedidos.cambiarEstado(ped.id, 'confirmado', {}, e.clave());
+  const it = (await e.pedidos.obtener(ped.id)).items[0];
+  await e.pedidos.asociarProducto(it.id, e.producto.id, e.clave());
+  const job = await e.pedidos.planificarTrabajo(it.id, e.clave());
+  const [j] = (await e.trabajos.listar()).filter((x) => x.id === job.id);
+  const ef = versionEfectiva(j.version, j.ajustes);
+  assert.equal(ef.materialTipo, 'PETG'); assert.equal(ef.color, 'Blanco');
+  assert.equal(ef.gramosPlacaCg, 5200); assert.equal(ef.gramosSoporteCg, 600); assert.equal(ef.piezasPorPlaca, 4);
+  assert.deepEqual(j.ajustes.spoolIds, [blanca.id], 'la bobina elegida en el presupuesto queda en el trabajo');
+  assert.equal(j.gramosPrevistosCg, 2 * 5800, '2 placas de 58 g');
+  const dem = await e.pedidos.demandaPendiente();
+  assert.ok(Object.keys(dem.filamento).some((k) => k === 'petg|blanco'), 'el stock comprometido es el PETG blanco');
+  assert.ok(!Object.keys(dem.filamento).some((k) => k === 'pla|rojo'), 'no compromete el PLA rojo de la receta');
+});
+
+test('una sola bobina en el presupuesto y receta de 2 colores: el trabajo es de un color con los gramos cotizados', async () => {
+  const { ajustesDeEntrada, versionEfectiva, previstoPorColor } = await import('../src/domain/jobRules.js');
+  const receta = { materialTipo: 'PLA', color: '', tipoImpresion: 'multicolor', colores: [{ color: 'Negro', gramosCg: 3000, soporteCg: 200 }, { color: 'Dorado', gramosCg: 1000, soporteCg: 100 }],
+    piezasPorPlaca: 4, gramosPlacaCg: 4000, gramosSoporteCg: 300, minImpresionPlaca: 60 };
+  const aj = ajustesDeEntrada({ piezasPorPlaca: 3, gramosPlacaCg: 4600, gramosSoporteCg: 600, minImpresionPlaca: 60, materialTipo: 'PLA', color: 'White', spoolId: 'w' }, [{ id: 'w', material: 'PLA', color: 'White' }]);
+  const ef = versionEfectiva(receta, aj);
+  assert.equal(ef.tipoImpresion, 'unico'); assert.equal(ef.color, 'White');
+  assert.equal(ef.gramosPlacaCg, 4600); assert.equal(ef.gramosSoporteCg, 600);
+  assert.equal(previstoPorColor(ef, 6).length, 1);
+});
+
+test('ajustesDeEntrada toma color y material de cada bobina elegida en un presupuesto de varios colores', async () => {
+  const { ajustesDeEntrada, versionEfectiva } = await import('../src/domain/jobRules.js');
+  const spools = [{ id: 's1', material: 'PLA', color: 'Negro' }, { id: 's2', material: 'PLA', color: 'Dorado' }];
+  const aj = ajustesDeEntrada({ piezasPorPlaca: 2, gramosPlacaCg: 3000, gramosSoporteCg: 500, minImpresionPlaca: 60, materialTipo: '', color: '', spoolId: 's1',
+    coloresDef: [{ gramosCg: 2000, soporteCg: 300, spoolId: 's1' }, { gramosCg: 1000, soporteCg: 200, spoolId: 's2' }] }, spools);
+  assert.deepEqual(aj.spoolIds, ['s1', 's2']); assert.deepEqual(aj.colores, ['Negro', 'Dorado']); assert.equal(aj.materialTipo, 'PLA');
+  const ef = versionEfectiva({ materialTipo: 'PETG', color: 'Rojo', tipoImpresion: 'unico', colores: [], piezasPorPlaca: 1, gramosPlacaCg: 1, gramosSoporteCg: 0, minImpresionPlaca: 1 }, aj);
+  assert.deepEqual(ef.colores.map((c) => c.color), ['Negro', 'Dorado']); assert.equal(ef.materialTipo, 'PLA');
+  // Sin bobinas ni color en el presupuesto no se inventa nada: queda lo de la receta.
+  const sin = ajustesDeEntrada({ piezasPorPlaca: 2, gramosPlacaCg: 3000, minImpresionPlaca: 60, materialTipo: '', color: '' }, spools);
+  assert.equal(sin.spoolIds, undefined); assert.equal(sin.colores, undefined); assert.equal(sin.materialTipo, undefined);
+});
+
 test('planificarPedido: planifica todo lo pendiente, pasa el pedido a En producción e informa los ítems sin producto', async () => {
   const e = await entorno();
   const p = await e.pedidos.crear({ customerId: e.cliente.id }, e.clave());

@@ -92,6 +92,19 @@ try {
 
   // 6. Presupuesto: ítem con 2 bobinas, Total/Pieza y precio pactado
   const qid = await app(async () => (await window.__app.presupuestos.listar()).find((x) => x.estado === 'borrador').id);
+  {
+    // Ítem ya cargado a mano: elegir el producto no pisa bobina, color ni gramos.
+    await ir(`presupuestos/${qid}/item/nuevo`);
+    const opsB = await page.evaluate(() => [...document.querySelectorAll('#it-cd-0-bobina option')].map((o) => [o.value, o.textContent]));
+    await page.selectOption('#it-cd-0-bobina', opsB.find((x) => x[1].includes('White'))[0]);
+    await page.fill('#it-cd-0-total', '52'); await page.fill('#it-cd-0-gramos', '46'); await page.waitForTimeout(400);
+    const antes = [await page.inputValue('#it-cd-0-bobina'), await page.inputValue('#it-color'), await page.inputValue('#it-gramos')].join('|');
+    const pl0 = await page.evaluate(() => [...document.querySelectorAll('#it-producto option')].find((o) => o.textContent.includes('Llavero')).value);
+    await page.selectOption('#it-producto', pl0); await page.waitForTimeout(900);
+    const despues = [await page.inputValue('#it-cd-0-bobina'), await page.inputValue('#it-color'), await page.inputValue('#it-gramos')].join('|');
+    ok('Elegir el producto no pisa bobina, color ni gramos ya cargados', antes === despues && await page.isVisible('#it-aviso-mantener'), despues);
+    await ir('presupuestos');
+  }
   await ir(`presupuestos/${qid}/item/nuevo`);
   const pl = await page.evaluate(() => [...document.querySelectorAll('#it-producto option')].find((o) => o.textContent.includes('Llavero')).value);
   await page.selectOption('#it-producto', pl); await page.waitForTimeout(900);

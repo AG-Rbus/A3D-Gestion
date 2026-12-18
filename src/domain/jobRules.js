@@ -15,12 +15,27 @@ export const ETIQUETA_DEFECTO = Object.fromEntries(DEFECTOS);
 
 const CAMPOS_AJUSTE = ['piezasPorPlaca', 'gramosPlacaCg', 'gramosSoporteCg', 'minImpresionPlaca'];
 
-/** Parámetros de fabricación de un ítem cotizado (los que el presupuesto pudo cambiar respecto de la receta). null si no hay nada utilizable. */
-export function ajustesDeEntrada(entrada) {
+/**
+ * Parámetros de fabricación de un ítem cotizado (los que el presupuesto pudo cambiar respecto de la receta). null si no hay nada utilizable.
+ * También guarda lo que se eligió de filamento: material, color y bobina de cada color (con `spools` se completan desde la bobina).
+ * Lo cotizado manda sobre la receta: si no, al asociar un producto el trabajo tomaría otra bobina, otro color y otros gramos.
+ */
+export function ajustesDeEntrada(entrada, spools = []) {
   if (!entrada || !(entrada.piezasPorPlaca > 0) || !(entrada.gramosPlacaCg > 0) || !(entrada.minImpresionPlaca > 0)) return null;
   const aj = Object.fromEntries(CAMPOS_AJUSTE.map((k) => [k, entrada[k] ?? 0]));
+  const def = Array.isArray(entrada.coloresDef) && entrada.coloresDef.length ? entrada.coloresDef : null;
   // Colores definidos en el presupuesto (cantidad y gramos de pieza/soporte de cada uno).
-  if (Array.isArray(entrada.coloresDef) && entrada.coloresDef.length) aj.coloresDef = entrada.coloresDef.map((c) => ({ gramosCg: c.gramosCg || 0, soporteCg: c.soporteCg || 0 }));
+  if (def) aj.coloresDef = def.map((c) => ({ gramosCg: c.gramosCg || 0, soporteCg: c.soporteCg || 0 }));
+  const ids = def ? def.map((c) => c.spoolId || null) : [entrada.spoolId || null];
+  const bob = ids.map((id) => (id && spools.find((s) => s.id === id)) || null);
+  if (ids.some(Boolean)) aj.spoolIds = ids;
+  // Una bobina o un color elegido sin reparto por colores: la pieza se cotizó de un solo color.
+  if (!def && (entrada.spoolId || String(entrada.color ?? '').trim())) aj.coloresDef = [{ gramosCg: entrada.gramosPlacaCg || 0, soporteCg: entrada.gramosSoporteCg || 0 }];
+  const texto = (x) => String(x ?? '').trim();
+  const colores = bob.map((b, i) => texto(b?.color) || (i === 0 && !def ? texto(entrada.color) : ''));
+  if (colores.some(Boolean)) aj.colores = colores;
+  const material = texto(entrada.materialTipo) || texto(bob.find(Boolean)?.material);
+  if (material) aj.materialTipo = material;
   return aj;
 }
 
@@ -31,10 +46,16 @@ export function ajustesDeEntrada(entrada) {
 export function versionEfectiva(version, ajustes) {
   if (!version || !ajustes) return version;
   const ef = { ...version, ...Object.fromEntries(CAMPOS_AJUSTE.filter((k) => ajustes[k] != null).map((k) => [k, ajustes[k]])) };
+  if (ajustes.materialTipo) ef.materialTipo = ajustes.materialTipo;
   const nombres = Array.isArray(ajustes.colores) ? ajustes.colores.map((c) => String(c ?? '').trim()) : null;
   if (nombres && version.tipoImpresion !== 'multicolor' && nombres[0]) ef.color = nombres[0];
   const def = Array.isArray(ajustes.coloresDef) && ajustes.coloresDef.length ? ajustes.coloresDef : null;
-  if (def && (def.length > 1 || version.tipoImpresion === 'multicolor')) {
+  if (def?.length === 1) {
+    // El presupuesto usa una sola bobina: la pieza es de un color aunque la receta tenga varios.
+    return { ...ef, tipoImpresion: 'unico', colores: [], color: nombres?.[0] || (version.tipoImpresion === 'multicolor' ? coloresDeVersion(version)[0]?.color || '' : version.color),
+      gramosPlacaCg: def[0].gramosCg || ef.gramosPlacaCg, gramosSoporteCg: def[0].soporteCg ?? ef.gramosSoporteCg };
+  }
+  if (def && def.length > 1) {
     // El presupuesto define cuántos colores lleva la pieza y los gramos de cada uno (puede diferir de la receta).
     const base = coloresDeVersion(version);
     ef.tipoImpresion = 'multicolor';

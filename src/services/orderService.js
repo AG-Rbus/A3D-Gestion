@@ -259,7 +259,7 @@ export class OrderService {
    * Receta con la que se fabrica un ítem del pedido: la versión que se cotizó (con los parámetros del presupuesto) y, si el ítem
    * no vino de un presupuesto con receta, la versión vigente del producto. Devuelve { version (efectiva), versionId, ajustes }.
    */
-  #recetaDeItem(it, { recetas, versiones, quoteItems }) {
+  #recetaDeItem(it, { recetas, versiones, quoteItems, spools = [] }) {
     const vigente = () => {
       const r = recetas.find((x) => !x.deletedAt && x.estado !== 'descontinuada' && x.productId === it.productId && (x.variantId || null) === (it.variantId || null) && x.versionVigenteId)
         || recetas.find((x) => !x.deletedAt && x.estado !== 'descontinuada' && x.productId === it.productId && x.versionVigenteId);
@@ -270,7 +270,7 @@ export class OrderService {
     const rc = cotizada ? recetas.find((r) => r.id === cotizada.recipeId && !r.deletedAt && r.estado !== 'descontinuada') : null;
     const base = rc ? cotizada : vigente();
     if (!base) return { version: null, versionId: null, ajustes: null };
-    const ajustes = qi ? ajustesDeEntrada(qi.entrada) : null;
+    const ajustes = qi ? ajustesDeEntrada(qi.entrada, spools) : null;
     return { version: versionEfectiva(base, ajustes), versionId: base.id, ajustes };
   }
 
@@ -347,8 +347,8 @@ export class OrderService {
     if (!it.productId) throw new ValidationError('Este ítem no tiene producto asociado: no hay receta para fabricarlo.');
     const o = await this.store.get('orders', it.orderId);
     if (['borrador', 'presupuestado', 'entregado', 'cancelado'].includes(o.estado)) throw new ValidationError('Confirmá el pedido antes de planificar la producción.');
-    const [recetas, res, jobs, versiones, quoteItems] = await Promise.all(['recipes', 'reservations', 'productionJobs', 'recipeVersions', 'quoteItems'].map((c) => this.store.getAll(c)));
-    const rv = this.#recetaDeItem(it, { recetas, versiones, quoteItems });
+    const [recetas, res, jobs, versiones, quoteItems, spools] = await Promise.all(['recipes', 'reservations', 'productionJobs', 'recipeVersions', 'quoteItems', 'spools'].map((c) => this.store.getAll(c)));
+    const rv = this.#recetaDeItem(it, { recetas, versiones, quoteItems, spools });
     if (!rv.versionId) throw new ValidationError('El producto no tiene una receta con versión vigente.');
     const reservado = res.filter((x) => x.orderItemId === it.id && x.estado === 'activa').reduce((a, x) => a + x.cantidad, 0);
     const enCurso = jobs.filter((j) => j.orderItemId === it.id && ['planificado', 'en_curso'].includes(j.estado)).reduce((a, j) => a + j.piezasPrevistas, 0);
@@ -390,8 +390,8 @@ export class OrderService {
    * inventario ya tiene dueño antes de aceptar otro trabajo.
    */
   async demandaPendiente() {
-    const [os, items, recetas, versiones, lineas, res, jobs, quoteItems] = await Promise.all(
-      ['orders', 'orderItems', 'recipes', 'recipeVersions', 'recipeLines', 'reservations', 'productionJobs', 'quoteItems'].map((c) => this.store.getAll(c)));
+    const [os, items, recetas, versiones, lineas, res, jobs, quoteItems, spools] = await Promise.all(
+      ['orders', 'orderItems', 'recipes', 'recipeVersions', 'recipeLines', 'reservations', 'productionJobs', 'quoteItems', 'spools'].map((c) => this.store.getAll(c)));
     const t = (x) => String(x ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
     const filamento = {}; const insumos = {};
     const sumar = (vBase, piezas, ajustes = null) => {
@@ -413,7 +413,7 @@ export class OrderService {
       const enTrabajo = jobs.filter((j) => j.orderItemId === it.id && !j.deletedAt && ['planificado', 'en_curso'].includes(j.estado)).reduce((a, j) => a + j.piezasPrevistas, 0);
       const faltan = it.cantidad - (it.cantidadEntregada || 0) - reservado - enTrabajo;
       if (faltan <= 0) continue;
-      const rv = this.#recetaDeItem(it, { recetas, versiones, quoteItems });
+      const rv = this.#recetaDeItem(it, { recetas, versiones, quoteItems, spools });
       for (const p of this.#lineasPendientes(it, rv, faltan, { jobs, quoteItems })) sumar(rv.versionId && versiones.find((v) => v.id === rv.versionId), p.unidades, p.ajustes);
     }
     return { filamento, insumos };
@@ -436,7 +436,7 @@ export class OrderService {
       const enCurso = jobs.filter((j) => j.orderItemId === it.id && !j.deletedAt && ['planificado', 'en_curso'].includes(j.estado)).reduce((a, j) => a + j.piezasPrevistas, 0);
       const faltan = it.cantidad - (it.cantidadEntregada || 0) - reservado - enCurso;
       if (faltan <= 0) continue;
-      const rv = this.#recetaDeItem(it, { recetas, versiones, quoteItems });
+      const rv = this.#recetaDeItem(it, { recetas, versiones, quoteItems, spools: bobinas });
       if (!rv.version) { sinReceta.push({ descripcion: it.descripcion, faltan }); continue; }
       const base = versiones.find((x) => x.id === rv.versionId);
       for (const parte of this.#lineasPendientes(it, rv, faltan, { jobs, quoteItems })) {

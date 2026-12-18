@@ -50,7 +50,8 @@ export class AvailabilityService {
       if ((ver && ver.tipoImpresion === 'multicolor') || en.coloresDef?.length > 1) {
         // Manda lo cargado en el ítem: se parte de la receta con los parámetros cotizados (gramos y soportes repartidos entre los colores).
         const baseVer = ver || { tipoImpresion: 'unico', materialTipo: en.materialTipo, color: en.color || '', piezasPorPlaca: en.piezasPorPlaca, gramosPlacaCg: en.gramosPlacaCg, gramosSoporteCg: en.gramosSoporteCg, minImpresionPlaca: en.minImpresionPlaca };
-        const vef = versionEfectiva(baseVer, { ...(ajustesDeEntrada(en) || {}), colores: parte.colores });
+        const aj = ajustesDeEntrada(en, spools) || {};
+        const vef = versionEfectiva(baseVer, { ...aj, colores: parte.colores || aj.colores });
         porColor = coloresDeVersion(vef).map((c) => ({ color: c.color, cg: placas * c.totalCg }));
       } else {
         let total = placas * ((en.gramosPlacaCg || 0) + (en.gramosSoporteCg || 0));
